@@ -242,6 +242,12 @@ details > summary { cursor: pointer; font-weight: 600; }
 .att-dateinput { width: 7.6rem; text-align: center; letter-spacing: .5px; }
 .att-datefield .att-calbtn { padding-inline: .55rem; }
 
+.att-toolrow { display: flex; align-items: center; gap: .65rem; padding: .6rem .2rem; border-bottom: 1px solid var(--line); cursor: pointer; }
+.att-toolrow:last-of-type { border-bottom: 0; }
+.att-toolrow .form-check-input { width: 1.2rem; height: 1.2rem; flex: none; }
+.att-toolrow .nm { font-weight: 600; }
+.att-toolrow:hover { background: var(--bg); }
+
 /* ---------- print (PDF export) ---------- */
 #printReport { display: none; }
 #printReport table { border-collapse: collapse; width: 100%; margin-bottom: 1.5rem; font-size: .85rem; }

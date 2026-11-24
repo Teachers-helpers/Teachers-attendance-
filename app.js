@@ -6,7 +6,7 @@ const GROUPS = [
   {id:'mon_thu', days:[1,4]}
 ];
 const FONT_SCALES = {small: 0.9, medium: 1, large: 1.2};
-const DEFAULT_SETTINGS = {fee: 50, fontSize: 'medium', highContrast: false, cycleMode: 'personal', lang: 'ar', lastSeenMonth: '', hourSlots: {sat_tue: [], sun_wed: [], mon_thu: []}, grades: [], slotGrades: {sat_tue:{}, sun_wed:{}, mon_thu:{}}, schoolYear: {start:'',end:''}, pauses: [], teacherPassword: '', payPlan: 'sessions', terms: {sat_tue: {start:'',end:''}, sun_wed: {start:'',end:''}, mon_thu: {start:'',end:''}}};
+const DEFAULT_SETTINGS = {fee: 50, fontSize: 'medium', highContrast: false, cycleMode: 'personal', lang: 'ar', lastSeenMonth: '', hourSlots: {sat_tue: [], sun_wed: [], mon_thu: []}, grades: [], slotGrades: {sat_tue:{}, sun_wed:{}, mon_thu:{}}, schoolYear: {start:'',end:''}, pauses: [], payPlan: 'sessions', terms: {sat_tue: {start:'',end:''}, sun_wed: {start:'',end:''}, mon_thu: {start:'',end:''}}};
 
 
 function onSearchInput(el){
@@ -88,8 +88,8 @@ let state = {
   members: [], attendance: {}, payments: {},
   settings: DEFAULT_SETTINGS, ready: false,
   teacherCode: null, authScreen: null, authMode: 'create', joinRole: 'teacher', joinCodeDraft: '', authError: '',
-  settingsTab: 'account', promoteMsg: '', license: null, licenseMsg: '', licenseOk: false, plansInfo: null, adminSecret: null,
-  adm: {msgErr:false, plans:[], year:{start:'',end:'',before:15,after:15}, plan:null, count:1, note:'', query:'', result:[], resultNote:'', accounts:[], codes:[], stats:null, msg:''}, welcomeMsg: '', monthlySummaryMsg: '', dismissedSevere: false,
+  settingsTab: 'account', authInfo: '', resetIdentifier: '', verifyErr: '', verifyMsg: '', otpCooldownUntil: 0, promoteMsg: '', tool: {query:'', group:'all', grade:'all', only:false, page:0, msg:''}, license: null, licenseMsg: '', licenseOk: false, plansInfo: null, adminSecret: null,
+  adm: {reset:null, msgErr:false, plans:[], year:{start:'',end:'',before:15,after:15}, plan:null, count:1, note:'', query:'', result:[], resultNote:'', accounts:[], codes:[], stats:null, msg:''}, welcomeMsg: '', monthlySummaryMsg: '', dismissedSevere: false,
   screen: 'main', selectedMemberId: null, selectedGroup: GROUPS[0].id, selectedHourSlot: 'all',
   tab: 'attendance', sortDir: 'asc', search: '', selectedDate: todayISO(),
   adding: false, draftGroup: GROUPS[0].id, draftHourSlot: null, draftGrade: null, draftManual: false, amountDrafts: {},
@@ -115,7 +115,7 @@ async function fetchByCode(code){
   return (rows && rows[0] && rows[0].payload) || null;
 }
 async function pushByCode(code, payload){ await rpc('push_data', {p_id: code, p_payload: payload}); }
-const APP_VERSION = 'v23';
+const APP_VERSION = 'v27';
 // clears the saved copy of the app on this device and reloads, so the newest files are used
 async function forceUpdate(){
   try { const regs = await navigator.serviceWorker.getRegistrations(); for(const r of regs) await r.unregister(); } catch(e){}
@@ -125,6 +125,142 @@ async function forceUpdate(){
 function versionLine(){
   return '<div class="d-flex align-items-center gap-2 small text-secondary mb-3"><span dir="ltr">'+APP_VERSION+'</span><button class="btn btn-sm btn-outline-dark" onclick="forceUpdate()">'+t('updateApp')+'</button></div>';
 }
+// ---- Continue with Google (Supabase Auth + Google). Google confirms the email, so no emailed code is needed ----
+const SB_BASE = SUPABASE_URL.replace('/rest/v1', '');
+function googleSignIn(){
+  location.href = SB_BASE + '/auth/v1/authorize?provider=google&redirect_to=' + encodeURIComponent(location.origin + location.pathname);
+}
+function readOAuthReturn(){
+  try {
+    const h = (location.hash || '').replace(/^#/, '');
+    if(h.indexOf('access_token=') < 0 && h.indexOf('error') < 0) return null;
+    const p = new URLSearchParams(h);
+    history.replaceState(null, '', location.pathname + location.search);   // never leave the token in the address bar
+    return {token: p.get('access_token'), error: p.get('error_description') || p.get('error')};
+  } catch(e){ return null; }
+}
+const OAUTH_RETURN = readOAuthReturn();
+async function googleStep(phone){
+  try {
+    const r = await rpc('google_login', {p_phone: phone || null}, state.gToken);
+    if(!r || !r.ok){                                   // brand-new teacher: ask for the mobile number first
+      state.authScreen = 'start'; state.authMode = 'gphone'; state.authError = ''; render(); return;
+    }
+    state.gToken = null;
+    state.joinRole = 'teacher'; state.authMode = 'join';
+    await joinWithCode(r.code, '', true);
+    if(r.created){ state.welcomeMsg = t('newCodeCreated')(r.code)+' '+t('trialStarted'); render(); }
+  } catch(e){
+    state.authScreen = 'start'; state.authMode = phone ? 'gphone' : 'create';
+    state.authError = e.code === 'contact_taken' ? t('contactTaken') : e.code === 'bad_phone' ? t('badPhone') : t('googleFail');
+    render();
+  }
+}
+function googlePhoneSubmit(){
+  const e = document.getElementById('gPhoneInput');
+  googleStep(normPhone(e ? e.value : ''));
+}
+function googleButtonHtml(){
+  return '<button class="btn btn-outline-dark w-100 d-flex align-items-center justify-content-center gap-2 mb-2" onclick="googleSignIn()">'
+    + '<svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.5l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.1C12.4 13.6 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.6 5.9c4.4-4.1 7-10.1 7-17.6z"/><path fill="#FBBC05" d="M10.5 28.7c-.5-1.5-.8-3-.8-4.7s.3-3.2.8-4.7l-7.9-6.1C.9 16.4 0 20.1 0 24s.9 7.6 2.6 10.8l7.9-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.6-5.9c-2.1 1.4-4.8 2.3-8.3 2.3-6.3 0-11.6-4.1-13.5-9.8l-7.9 6.1C6.5 42.6 14.6 48 24 48z"/></svg>'
+    + '<span>'+t('googleBtn')+'</span></button><div class="text-center small text-secondary mb-3">'+t('googleOr')+'</div>';
+}
+
+// ---- Email verification code + forgot password ----
+const OTP_URL = SUPABASE_URL.replace('/rest/v1', '') + '/functions/v1/otp';
+async function sendOtp(purpose, identifier){
+  try {
+    const res = await fetch(OTP_URL, {method: 'POST', headers: dbHeaders({'Content-Type': 'application/json'}), body: JSON.stringify({purpose: purpose, identifier: identifier})});
+    return res.ok;
+  } catch(e){ return false; }
+}
+function otpErrorText(code){
+  return code === 'otp_expired' ? t('otpExpired') : code === 'otp_locked' ? t('otpLocked') : code === 'weak_password' ? t('weakPassword') : t('otpInvalid');
+}
+function armResend(){
+  state.otpCooldownUntil = Date.now() + 60000;
+  setTimeout(function(){ const b = document.getElementById('resendBtn'); if(b) b.disabled = false; }, 61000);
+}
+function isUnverified(){ return !!(state.license && state.license.state === 'unverified'); }
+function renderVerify(){
+  const l = state.license || {};
+  let h = '<div class="mx-auto my-5 px-3 att-authwrap"><div class="d-flex justify-content-center gap-2 mb-3">';
+  h += '<button class="btn btn-sm rounded-pill btn-outline-dark '+(lang()==='ar'?'active':'')+'" onclick="setLang(\'ar\')">العربية</button>';
+  h += '<button class="btn btn-sm rounded-pill btn-outline-dark '+(lang()==='en'?'active':'')+'" onclick="setLang(\'en\')">English</button></div>';
+  h += '<div class="card card-body p-4"><h2 class="h4 text-center fw-bold mb-3">'+t('verifyTitle')+'</h2>';
+  if(!isTeacher()){
+    h += '<p class="small text-secondary">'+t('verifyAssistantMsg')+'</p>';
+  } else {
+    h += '<p class="small text-secondary">'+esc(t('verifyHint')(l.email || ''))+'</p>';
+    h += '<p class="small">'+esc(t('verifyYourCode')(state.teacherCode || ''))+'</p>';
+    if(state.verifyErr) h += '<div class="alert alert-danger py-2 small">'+esc(state.verifyErr)+'</div>';
+    if(state.verifyMsg) h += '<div class="alert alert-success py-2 small">'+esc(state.verifyMsg)+'</div>';
+    h += '<input id="otpInput" class="form-control text-center" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" dir="ltr" style="font-size:1.6rem;letter-spacing:8px" placeholder="------" oninput="this.value=westernDigits(this.value).replace(/\\D/g,\'\')" onkeydown="if(event.key===\'Enter\') verifySignup(this.value)">';
+    h += '<button class="btn btn-dark w-100 mt-3" onclick="verifySignup(document.getElementById(\'otpInput\').value)">'+t('verifyBtn')+'</button>';
+    h += '<button id="resendBtn" class="btn btn-sm btn-outline-dark w-100 mt-2"'+(Date.now() < state.otpCooldownUntil ? ' disabled' : '')+' onclick="resendSignupOtp()">'+t('resendBtn')+'</button>';
+    h += '<a class="btn btn-sm btn-outline-success w-100 mt-2" target="_blank" rel="noopener" href="https://wa.me/'+PAY.whatsapp+'?text='+encodeURIComponent(t('verifyWaText')(state.teacherCode || ''))+'">'+t('verifyWaBtn')+'</a>';
+  }
+  h += '<button class="btn btn-sm btn-link text-secondary w-100 mt-2" onclick="doLogout()">'+t('logout')+'</button></div></div>';
+  return h;
+}
+async function verifySignup(raw){
+  const code = westernDigits(raw).replace(/\D/g, '');
+  if(code.length !== 6){ state.verifyErr = t('otpInvalid'); render(); return; }
+  try {
+    const r = await rpc('verify_signup', {p_id: state.teacherCode, p_code: code});
+    if(!r || !r.ok){ state.verifyErr = otpErrorText(r && r.error); state.verifyMsg = ''; render(); return; }
+    state.license = r.status; saveLicense();
+    state.verifyErr = ''; state.verifyMsg = '';
+    state.welcomeMsg = (state.welcomeMsg ? state.welcomeMsg+' ' : '') + t('verifiedOk')+' '+t('trialStarted');
+    refreshPlans().then(function(){ if(state.ready) render(); });
+    checkNotices();
+    render();
+  } catch(e){ state.verifyErr = t('activateFail'); render(); }
+}
+async function resendSignupOtp(){
+  if(Date.now() < state.otpCooldownUntil) return;
+  const ok = await sendOtp('signup', state.teacherCode);
+  state.verifyMsg = ok ? t('otpSent') : ''; state.verifyErr = ok ? '' : t('otpSendFail');
+  armResend(); render();
+}
+function forgotWaLink(){
+  return 'https://wa.me/'+PAY.whatsapp+'?text='+encodeURIComponent(t('forgotWaText')(state.resetIdentifier || ''));
+}
+async function forgotStart(raw){
+  let id = String(raw || '').trim();
+  if(!id){ state.authError = t('forgotEnter'); render(); return; }
+  if(/^[\d٠-٩۰-۹+\s-]+$/.test(id)) id = normPhone(id);          // a phone number typed with spaces / Arabic digits
+  state.resetIdentifier = id; state.authError = '';
+  await sendOtp('reset', id);                                    // same answer whether or not the account exists
+  state.authInfo = t('resetSent'); state.authMode = 'reset'; render();
+}
+async function resetSubmit(){
+  const g = function(id){ const e = document.getElementById(id); return e ? e.value : ''; };
+  const code = westernDigits(g('resetCodeInput')).replace(/\D/g, ''), pw = g('resetPwInput').trim(), pw2 = g('resetPw2Input').trim();
+  if(code.length !== 6){ state.authError = t('otpInvalid'); render(); return; }
+  if(pw.length < 6){ state.authError = t('weakPassword'); render(); return; }
+  if(pw !== pw2){ state.authError = t('passwordMismatch'); render(); return; }
+  try {
+    const r = await rpc('reset_password', {p_identifier: state.resetIdentifier, p_code: code, p_new: pw});
+    if(!r || !r.ok){ state.authError = otpErrorText(r && r.error); render(); return; }
+    state.authMode = 'join'; state.joinRole = 'teacher'; state.authInfo = ''; state.authError = '';
+    await joinWithCode(r.code, pw);                              // straight in with the new password
+  } catch(e){ state.authError = t('joinFail'); render(); }
+}
+async function changePassword(oldPw, newPw){
+  if(!isTeacher()) return;
+  newPw = (newPw || '').trim();
+  if(newPw.length < 6){ alert(t('weakPassword')); return; }
+  try {
+    const r = await rpc('change_password', {p_id: state.teacherCode, p_old: (oldPw || '').trim(), p_new: newPw});
+    if(!r || !r.ok){ alert(r && r.error === 'locked' ? t('loginLocked') : r && r.error === 'weak_password' ? t('weakPassword') : t('wrongPassword')); return; }
+    state.syncStatus = t('passwordSaved'); render();
+  } catch(e){ alert(t('activateFail')); }
+}
+function adminVerifyAccount(id){
+  adminRun(async function(){ await adminCall('admin_verify_account', {p_id: id}); await adminRefresh(); state.adm.msg = t('adminDone'); });
+}
+
 // ---- Licensing (trial + activation codes) ----
 // Fill in your prices (EGP) here; leave null to hide a price.
 const PAY = {
@@ -134,9 +270,9 @@ const PAY = {
   whatsappDisplay: '01223425616',
   prices: {monthly: null, yearly: null, lifetime: null}
 };
-async function rpc(name, args){
+async function rpc(name, args, token){
   const res = await fetch(SUPABASE_URL+'/rpc/'+name, {
-    method: 'POST', headers: dbHeaders({'Content-Type':'application/json'}), body: JSON.stringify(args)
+    method: 'POST', headers: dbHeaders(Object.assign({'Content-Type':'application/json'}, token ? {'Authorization': 'Bearer '+token} : {})), body: JSON.stringify(args)
   });
   if(!res.ok){
     let msg = ''; try{ const j = await res.json(); msg = (j && j.message) || ''; }catch(e){}
@@ -230,7 +366,7 @@ function submitSignup(){
 }
 
 function cloudConfig(){
-  return {fee: state.settings.fee, cycleMode: state.settings.cycleMode, hourSlots: state.settings.hourSlots, grades: state.settings.grades, slotGrades: state.settings.slotGrades, schoolYear: state.settings.schoolYear, pauses: state.settings.pauses, teacherPassword: state.settings.teacherPassword, payPlan: state.settings.payPlan, terms: state.settings.terms};
+  return {fee: state.settings.fee, cycleMode: state.settings.cycleMode, hourSlots: state.settings.hourSlots, grades: state.settings.grades, slotGrades: state.settings.slotGrades, schoolYear: state.settings.schoolYear, pauses: state.settings.pauses, payPlan: state.settings.payPlan, terms: state.settings.terms};
 }
 function buildPayload(){
   return {members: state.members, attendance: state.attendance, payments: state.payments, config: cloudConfig()};
@@ -247,7 +383,7 @@ function pushNow(){
     render();
   }).catch(function(e){
     markSyncPending(true);
-    if(e && e.code === 'subscription_expired'){ state.license = {state: 'expired'}; saveLicense(); state.syncStatus = t('readOnlySync'); }
+    if(e && e.code === 'subscription_expired'){ if(!isUnverified()) state.license = {state: 'expired'}; saveLicense(); state.syncStatus = t('readOnlySync'); }
     else state.syncStatus = t('offlineSaved');
     render();
   });
@@ -326,7 +462,6 @@ async function initLoad(){
           state.settings.grades = remote.config.grades || state.settings.grades;
       state.settings.slotGrades = remote.config.slotGrades || state.settings.slotGrades || {};
       state.settings.schoolYear = remote.config.schoolYear || state.settings.schoolYear; state.settings.pauses = remote.config.pauses || state.settings.pauses || [];
-          state.settings.teacherPassword = remote.config.teacherPassword || '';
           saveLocal('settings', state.settings);
         }
         saveLocal('members', state.members); saveLocal('attendance', state.attendance); saveLocal('payments', state.payments);
@@ -353,25 +488,25 @@ async function createNewCode(password, confirm, email, phone){
   email = (email||'').trim().toLowerCase();
   phone = normPhone(phone);
   if(!password || !email || !phone){ state.authError = t('fillAllFields'); render(); return; }
+  if(password.length < 6){ state.authError = t('weakPassword'); render(); return; }
   if(password !== confirm){ state.authError = t('passwordMismatch'); render(); return; }
   if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){ state.authError = t('badEmail'); render(); return; }
   if(!/^01[0125]\d{8}$/.test(phone)){ state.authError = t('badPhone'); render(); return; }
   state.authError = '';
-  state.settings.teacherPassword = password;
   const payload = {members: [], attendance: {}, payments: {}, config: cloudConfig()};
   let code = null, err = null;
   for(let i=0; i<3 && !code; i++){
     const c = generateTeacherCode();
     try {
-      state.license = await rpc('create_account', {p_code: c, p_email: email, p_phone: phone, p_payload: payload});
+      state.license = await rpc('create_account', {p_code: c, p_email: email, p_phone: phone, p_password: password, p_payload: payload});
       code = c;
     } catch(e){ err = e; if(e.code !== 'code_taken') break; }
   }
   if(!code){
-    state.settings.teacherPassword = '';
     state.authError = err && err.code === 'contact_taken' ? t('contactTaken')
                     : err && err.code === 'bad_email' ? t('badEmail')
-                    : err && err.code === 'bad_phone' ? t('badPhone') : t('codeCreateFail');
+                    : err && err.code === 'bad_phone' ? t('badPhone')
+                    : err && err.code === 'weak_password' ? t('weakPassword') : t('codeCreateFail');
     render(); return;
   }
   state.teacherCode = code;
@@ -381,11 +516,13 @@ async function createNewCode(password, confirm, email, phone){
   saveLocal('members', []); saveLocal('attendance', {}); saveLocal('payments', {});
   markSyncPending(false);
   state.authScreen = null;
-  state.welcomeMsg = t('newCodeCreated')(code)+' '+t('trialStarted');
-  checkNotices();
+  state.welcomeMsg = t('newCodeCreated')(code);
+  const sent = await sendOtp('signup', code);
+  state.verifyMsg = sent ? t('otpSent') : ''; state.verifyErr = sent ? '' : t('otpSendFail');
+  armResend();
   render();
 }
-async function joinWithCode(codeInput, passwordInput){
+async function joinWithCode(codeInput, passwordInput, skipLogin){
   const code = (codeInput||'').trim().toUpperCase();
   if(!code){ state.authError = t('enterCode'); render(); return; }
   const role = state.joinRole === 'assistant' ? 'assistant' : 'teacher';
@@ -393,9 +530,12 @@ async function joinWithCode(codeInput, passwordInput){
   try {
     const remote = await fetchByCode(code);
     if(!remote){ state.authError = t('codeNotFound'); render(); return; }
-    const storedPw = (remote.config && remote.config.teacherPassword) || '';
-    if(role === 'teacher' && storedPw && (passwordInput||'').trim() !== storedPw){
-      state.authError = t('wrongPassword'); render(); return;
+    if(role === 'teacher' && !skipLogin){
+      const lg = await rpc('teacher_login', {p_id: code, p_password: (passwordInput||'').trim()});
+      if(!lg || !lg.ok){
+        state.authError = lg && lg.error === 'locked' ? t('loginLocked') : lg && lg.error === 'unknown_account' ? t('codeNotFound') : t('wrongPassword');
+        render(); return;
+      }
     }
     state.teacherCode = code;
     state.role = role;
@@ -409,7 +549,6 @@ async function joinWithCode(codeInput, passwordInput){
       state.settings.grades = remote.config.grades || state.settings.grades;
       state.settings.slotGrades = remote.config.slotGrades || state.settings.slotGrades || {};
       state.settings.schoolYear = remote.config.schoolYear || state.settings.schoolYear; state.settings.pauses = remote.config.pauses || state.settings.pauses || [];
-      state.settings.teacherPassword = storedPw;
       saveLocal('settings', state.settings);
     }
     saveLocal('members', state.members); saveLocal('attendance', state.attendance); saveLocal('payments', state.payments);
@@ -848,15 +987,6 @@ function updatePaidAmount(id, cycle, value){
   persistAll();
 }
 function saveFeeValue(value){ state.settings.fee = value==='' ? 0 : Number(value); persistSettings(); }
-function saveTeacherPassword(value){
-  if(!isTeacher()) return;
-  value = (value||'').trim();
-  if(!value) return;
-  state.settings.teacherPassword = value;
-  persistSettings();
-  state.syncStatus = t('passwordSaved');
-  render();
-}
 function setFontSize(v){ state.settings.fontSize = v; persistSettings(); document.documentElement.style.setProperty('--scale', FONT_SCALES[v]||1); render(); }
 function setHighContrast(v){ state.settings.highContrast = v; persistSettings(); document.documentElement.classList.toggle('hc', v); render(); }
 function setLang(v){
@@ -879,12 +1009,93 @@ function deleteEverything(){
   persistAll(); render();
 }
 function bulkMove(){
-  const ids = Object.keys(state.bulkSelected).filter(function(id){return state.bulkSelected[id];});
-  ids.forEach(function(id){ const m = state.members.find(function(x){return x.id===id;}); if(m) m.group = state.bulkTargetGroup; });
+  const ids = Object.keys(state.bulkSelected).filter(function(id){ return state.bulkSelected[id] && state.members.some(function(m){return m.id===id;}); });
+  if(ids.length === 0){ alert(t('toolNoneSelected')); return; }
+  const gname = t('groupLabel')[state.bulkTargetGroup];
+  if(!confirm(t('toolMoveConfirm')(ids.length, gname))) return;
+  ids.forEach(function(id){
+    const m = state.members.find(function(x){return x.id===id;});
+    if(m && m.group !== state.bulkTargetGroup){ m.group = state.bulkTargetGroup; m.hourSlot = null; }   // a time slot belongs to one group
+  });
   state.bulkSelected = {};
-  persistAll(); render();
+  persistAll();
+  if(state.tool) state.tool.msg = t('toolMoved')(ids.length, gname);
+  render();
 }
 
+// ---- Student tools: exempt list + move group (own screens, searchable, paged: fine with thousands of students) ----
+const TOOL_PAGE = 50;
+function openTool(mode){ state.screen = mode; state.tool = {query:'', group:'all', grade:'all', only:false, page:0, msg:''}; render(); }
+function closeTool(){ state.screen = 'settings'; state.settingsTab = 'classes'; render(); }
+function toolMembers(){
+  const q = westernDigits(state.tool.query || '').trim().toLowerCase(), exemptMode = state.screen === 'exempt';
+  const list = state.members.filter(function(m){
+    if(state.tool.group !== 'all' && m.group !== state.tool.group) return false;
+    if(state.tool.grade !== 'all' && m.grade !== state.tool.grade) return false;
+    if(q && String(m.name).toLowerCase().indexOf(q) < 0 && westernDigits(m.phone||'').indexOf(q) < 0 && westernDigits(m.parentPhone||'').indexOf(q) < 0) return false;
+    if(state.tool.only && (exemptMode ? !m.exempt : !state.bulkSelected[m.id])) return false;
+    return true;
+  });
+  list.sort(function(a, b){ return String(a.name).localeCompare(String(b.name), 'ar'); });
+  return list;
+}
+function refreshToolList(){ const el = document.getElementById('toolList'); if(el) el.innerHTML = renderToolList(); }
+function toolSearch(v){ state.tool.query = v; state.tool.page = 0; refreshToolList(); }
+function toolSet(key, v){ state.tool[key] = v; state.tool.page = 0; render(); }
+function toolPage(d){ state.tool.page += d; refreshToolList(); }
+function toolToggleExempt(id){ const m = state.members.find(function(x){return x.id===id;}); if(m){ m.exempt = !m.exempt; persistAll(); refreshToolList(); } }
+function toolSelect(id, on){ state.bulkSelected[id] = on; refreshToolList(); }
+function toolSelectAll(){ toolMembers().forEach(function(m){ state.bulkSelected[m.id] = true; }); refreshToolList(); }
+function toolClear(){ state.bulkSelected = {}; if(state.tool.only) state.tool.page = 0; refreshToolList(); }
+function renderToolList(){
+  const exemptMode = state.screen === 'exempt';
+  const all = toolMembers(), pages = Math.max(1, Math.ceil(all.length / TOOL_PAGE));
+  if(state.tool.page >= pages) state.tool.page = pages - 1;
+  if(state.tool.page < 0) state.tool.page = 0;
+  const slice = all.slice(state.tool.page * TOOL_PAGE, (state.tool.page + 1) * TOOL_PAGE);
+  const sel = Object.keys(state.bulkSelected).filter(function(id){ return state.bulkSelected[id] && state.members.some(function(m){return m.id===id;}); }).length;
+  let h = '<div class="small text-secondary mb-2 d-flex flex-wrap justify-content-between gap-2"><span>'+t('toolShowing')(slice.length, all.length)+'</span><span class="fw-semibold" style="color:var(--ink)">'
+        + (exemptMode ? t('toolExemptCount')(state.members.filter(function(m){return m.exempt;}).length) : t('toolSelectedN')(sel)) + '</span></div>';
+  if(state.members.length === 0) return h + '<p class="small text-secondary mb-0">'+t('noMembersYet')+'</p>';
+  if(all.length === 0) return h + '<p class="small text-secondary mb-0">'+t('toolNoResults')+'</p>';
+  slice.forEach(function(m){
+    const on = exemptMode ? m.exempt : state.bulkSelected[m.id];
+    const fn = exemptMode ? 'toolToggleExempt(\''+m.id+'\')' : 'toolSelect(\''+m.id+'\', this.checked)';
+    h += '<label class="att-toolrow"><input class="form-check-input mt-0" type="checkbox" '+(on?'checked':'')+' onchange="'+fn+'"><span class="nm">'+esc(m.name)+'</span><span class="small text-secondary">'+esc(t('groupLabel')[m.group] + (m.grade ? ' · '+m.grade : ''))+'</span></label>';
+  });
+  if(pages > 1){
+    h += '<div class="d-flex align-items-center justify-content-between gap-2 mt-3"><button class="btn btn-sm btn-outline-dark" '+(state.tool.page===0?'disabled':'')+' onclick="toolPage(-1)">'+t('toolPrev')+'</button>';
+    h += '<span class="small text-secondary">'+t('toolPageOf')(state.tool.page+1, pages)+'</span>';
+    h += '<button class="btn btn-sm btn-outline-dark" '+(state.tool.page>=pages-1?'disabled':'')+' onclick="toolPage(1)">'+t('toolNext')+'</button></div>';
+  }
+  return h;
+}
+function renderTool(){
+  const exemptMode = state.screen === 'exempt', tl = state.tool;
+  let h = '<div class="att-set-head"><button class="btn btn-sm btn-outline-dark" onclick="closeTool()">'+t('back')+'</button><h2>'+t(exemptMode ? 'exemptListTitle' : 'bulkMoveTitle')+'</h2></div>';
+  if(tl.msg) h += '<div class="alert alert-success py-2 small">'+esc(tl.msg)+'</div>';
+  h += '<div class="att-set mb-3"><input id="toolSearchInput" class="form-control form-control-sm mb-2" type="search" placeholder="'+t('toolSearchPh')+'" value="'+esc(tl.query)+'" oninput="toolSearch(this.value)">';
+  h += '<div class="d-flex flex-wrap gap-2 mb-2"><button class="btn btn-sm rounded-pill btn-outline-dark '+(tl.group==='all'?'active':'')+'" onclick="toolSet(\'group\',\'all\')">'+t('toolAll')+'</button>';
+  GROUPS.forEach(function(g){ h += '<button class="btn btn-sm rounded-pill btn-outline-dark '+(tl.group===g.id?'active':'')+'" onclick="toolSet(\'group\',\''+g.id+'\')">'+t('groupLabel')[g.id]+'</button>'; });
+  h += '</div><div class="d-flex flex-wrap align-items-center gap-2">';
+  if(getGrades().length){
+    h += '<select class="form-select form-select-sm" style="width:auto" onchange="toolSet(\'grade\', this.value)"><option value="all"'+(tl.grade==='all'?' selected':'')+'>'+t('gradesAll')+'</option>';
+    getGrades().forEach(function(g){ h += '<option value="'+esc(g)+'"'+(tl.grade===g?' selected':'')+'>'+esc(g)+'</option>'; });
+    h += '</select>';
+  }
+  h += '<button class="btn btn-sm rounded-pill btn-outline-dark '+(tl.only?'active':'')+'" onclick="toolSet(\'only\', '+(!tl.only)+')">'+t(exemptMode ? 'toolOnlyExempt' : 'toolOnlySelected')+'</button>';
+  if(!exemptMode){
+    h += '<button class="btn btn-sm btn-outline-dark" onclick="toolSelectAll()">'+t('toolSelectAll')+'</button><button class="btn btn-sm btn-outline-dark" onclick="toolClear()">'+t('toolClearSel')+'</button>';
+  }
+  h += '</div>';
+  if(!exemptMode){
+    h += '<div class="small text-secondary mt-3 mb-1">'+t('toolMoveTo')+'</div><div class="d-flex flex-wrap gap-2">';
+    GROUPS.forEach(function(g){ h += '<button class="btn btn-sm rounded-pill btn-outline-dark '+(state.bulkTargetGroup===g.id?'active':'')+'" onclick="state.bulkTargetGroup=\''+g.id+'\'; render();">'+t('groupLabel')[g.id]+'</button>'; });
+    h += '</div><button class="btn btn-sm btn-dark mt-2" onclick="bulkMove()">'+t('bulkMoveBtn')+'</button>';
+  }
+  h += '</div><div class="att-set" id="toolList">'+renderToolList()+'</div>';
+  return h;
+}
 function getGroupMembers(){
   let list = state.members.filter(function(m){return m.group === state.selectedGroup;});
   if(state.selectedHourSlot !== 'all') list = list.filter(function(m){return m.hourSlot === state.selectedHourSlot;});
@@ -1096,6 +1307,17 @@ function adminSavePlan(i){
     state.adm.msg = t('adminPlanSaved');
   });
 }
+function adminResetPassword(id){
+  if(!confirm(t('adminResetConfirm'))) return;
+  adminRun(async function(){
+    const r = await adminCall('admin_reset_password', {p_id: id});
+    const acc = state.adm.accounts.find(function(x){return x.id===id;}) || {};
+    state.adm.reset = {id: id, password: r.password, phone: acc.phone || ''};
+  });
+}
+function adminResetWaLink(rs){
+  return 'https://wa.me/2'+rs.phone+'?text='+encodeURIComponent(t('adminResetWa')(rs.password));
+}
 function adminSaveYear(){
   adminRun(async function(){
     const y = state.adm.year;
@@ -1112,7 +1334,7 @@ async function adminLogin(secret){
   render();
 }
 function adminLogout(){
-  state.adminSecret = null; state.adm.result = []; state.adm.msg = '';
+  state.adminSecret = null; state.adm.result = []; state.adm.msg = ''; state.adm.reset = null;
   try{ sessionStorage.removeItem('adm'); }catch(e){}
   render();
 }
@@ -1142,6 +1364,7 @@ function adminWaLink(phone, code, plan){
 }
 function adminStatusText(st){
   if(!st) return '';
+  if(st.state === 'unverified') return t('adminUnverified');
   if(st.state === 'lifetime') return t('statusLifetime');
   if(st.state === 'trial') return t('statusTrial')(st.days_left);
   if(st.state === 'active') return t('statusActive')(st.days_left);
@@ -1155,7 +1378,7 @@ function renderAdmin(){
   if(a.msg) h += '<div class="alert '+(a.msgErr?'alert-danger':'alert-success')+' py-2 small" dir="auto">'+esc(a.msg)+'</div>';
 
   h += '<div class="d-flex flex-wrap gap-1 mb-3">';
-  [['stAccounts','accounts'],['stTrial','trial'],['stActive','active'],['stLifetime','lifetime'],['stExpired','expired'],['stUnused','unused']].forEach(function(p){
+  [['stAccounts','accounts'],['stUnverified','unverified'],['stTrial','trial'],['stActive','active'],['stLifetime','lifetime'],['stExpired','expired'],['stUnused','unused']].forEach(function(p){
     h += '<span class="badge border fw-normal att-chip">'+t(p[0])+': <b>'+(s[p[1]]!=null?s[p[1]]:'–')+'</b></span>';
   });
   h += '</div>';
@@ -1215,6 +1438,13 @@ function renderAdmin(){
   h += '<div class="card card-body p-3 mb-3"><h3 class="h6 fw-semibold">'+t('adminFindTitle')+'</h3><div class="d-flex gap-2 mb-2">';
   h += '<input class="form-control form-control-sm" dir="ltr" placeholder="'+t('adminQueryPh')+'" value="'+esc(a.query)+'" oninput="state.adm.query=this.value" onkeydown="if(event.key===\'Enter\') adminSearch()">';
   h += '<button class="btn btn-sm btn-dark" onclick="adminSearch()">'+t('adminSearchBtn')+'</button></div>';
+  if(a.reset){
+    h += '<div class="alert alert-success small mb-2"><div class="d-flex justify-content-between align-items-start gap-2"><b>'+t('adminResetTitle')+' — <span dir="ltr">'+esc(a.reset.id)+'</span></b><button class="btn-close" aria-label="x" onclick="state.adm.reset=null; render();"></button></div>';
+    h += '<div class="d-flex flex-wrap align-items-center gap-2 mt-2"><span class="badge border fw-normal att-chip" dir="ltr" style="font-size:1.3rem;letter-spacing:3px;padding:8px 14px">'+esc(a.reset.password)+'</span>';
+    h += '<button class="btn btn-sm btn-outline-dark" onclick="copyText(\''+esc(a.reset.password)+'\', this)">'+t('payCopy')+'</button>';
+    if(/^01[0125]\d{8}$/.test(a.reset.phone||'')) h += '<a class="btn btn-sm btn-outline-success" target="_blank" rel="noopener" href="'+adminResetWaLink(a.reset)+'">'+t('adminSendWa')+'</a>';
+    h += '</div><div class="mt-2">'+t('adminResetHint')+'</div></div>';
+  }
   if(!a.accounts.length) h += '<p class="small text-secondary mb-0">'+t('adminNoResults')+'</p>';
   a.accounts.forEach(function(x){
     h += '<div class="border-top pt-2 mt-2 small"><div class="d-flex justify-content-between gap-2"><b dir="ltr">'+esc(x.id)+'</b><span style="color:var(--paid)">'+esc(adminStatusText(x.status))+'</span></div>';
@@ -1222,6 +1452,8 @@ function renderAdmin(){
     [['month','adminAddMonth'],['year','adminAddYear'],['lifetime','adminLifetimeBtn']].forEach(function(b){
       h += '<button class="btn btn-sm btn-outline-dark" onclick="adminGrant(\''+esc(x.id)+'\',\''+b[0]+'\')">'+t(b[1])+'</button>';
     });
+    if(x.status && x.status.state === 'unverified') h += '<button class="btn btn-sm btn-dark" onclick="adminVerifyAccount(\''+esc(x.id)+'\')">'+t('adminVerifyBtn')+'</button>';
+    h += '<button class="btn btn-sm btn-outline-dark" onclick="adminResetPassword(\''+esc(x.id)+'\')">'+t('adminResetBtn')+'</button>';
     h += '<button class="btn btn-sm btn-outline-danger" onclick="adminGrant(\''+esc(x.id)+'\',\'revoke\')">'+t('adminRevokeBtn')+'</button></div></div>';
   });
   h += '</div>';
@@ -1290,13 +1522,33 @@ function renderAuth(){
   html += '</div><div class="card card-body p-4">';
   html += '<h2 class="h4 text-center fw-bold mb-3">'+t('appTitle')+'</h2>';
   if(state.authError) html += '<div class="alert alert-danger py-2 small">'+esc(state.authError)+'</div>';
+  if(state.authInfo && state.authMode==='reset') html += '<div class="alert alert-success py-2 small">'+esc(state.authInfo)+'</div>';
   html += '<div class="d-flex flex-wrap gap-2" style="justify-content:center;margin-bottom:14px">';
-  html += '<button class="btn btn-sm rounded-pill btn-outline-dark '+((state.authMode!=='join' && state.authMode!=='admin')?'active':'')+'" onclick="state.authMode=\'create\'; state.authError=\'\'; render();">'+t('newCodeTab')+'</button>';
+  html += '<button class="btn btn-sm rounded-pill btn-outline-dark '+(state.authMode==='create'?'active':'')+'" onclick="state.authMode=\'create\'; state.authError=\'\'; render();">'+t('newCodeTab')+'</button>';
   html += '<button class="btn btn-sm rounded-pill btn-outline-dark '+(state.authMode==='join'?'active':'')+'" onclick="state.authMode=\'join\'; state.authError=\'\'; render();">'+t('joinCodeTab')+'</button>';
   html += '</div>';
+  if(state.authMode==='create' || state.authMode==='join') html += googleButtonHtml();
   if(state.authMode==='admin'){
     html += '<div class="mb-3"><label class="form-label small text-secondary">'+t('adminSecretLabel')+'</label><input id="adminSecretInput" class="form-control form-control-sm" type="password" dir="ltr" onkeydown="if(event.key===\'Enter\') adminLogin(this.value)"></div>';
     html += '<button class="btn btn-dark w-100 mt-1" onclick="adminLogin(document.getElementById(\'adminSecretInput\').value)">'+t('adminLoginBtn')+'</button>';
+  } else if(state.authMode==='gphone'){
+    html += '<h3 class="h6 fw-semibold">'+t('googlePhoneTitle')+'</h3><p class="small text-secondary">'+t('googlePhoneHint')+'</p>';
+    html += '<div class="mb-3"><input id="gPhoneInput" class="form-control form-control-sm" type="tel" dir="ltr" inputmode="tel" autocomplete="tel" placeholder="01xxxxxxxxx" onkeydown="if(event.key===\'Enter\') googlePhoneSubmit()"></div>';
+    html += '<button class="btn btn-dark w-100" onclick="googlePhoneSubmit()">'+t('googleContinue')+'</button>';
+  } else if(state.authMode==='forgot'){
+    html += '<h3 class="h6 fw-semibold">'+t('forgotTitle')+'</h3><p class="small text-secondary">'+t('forgotHint')+'</p>';
+    html += '<div class="mb-3"><input id="forgotInput" class="form-control form-control-sm" dir="ltr" placeholder="'+t('forgotPh')+'" value="'+esc(state.resetIdentifier)+'" onkeydown="if(event.key===\'Enter\') forgotStart(this.value)"></div>';
+    html += '<button class="btn btn-dark w-100" onclick="forgotStart(document.getElementById(\'forgotInput\').value)">'+t('sendCodeBtn')+'</button>';
+    html += '<a class="btn btn-sm btn-outline-success w-100 mt-2" target="_blank" rel="noopener" href="'+forgotWaLink()+'">'+t('forgotWhatsapp')+'</a>';
+    html += '<button class="btn btn-link btn-sm w-100 mt-1" onclick="state.authMode=\'join\'; state.authError=\'\'; render();">'+t('backToLogin')+'</button>';
+  } else if(state.authMode==='reset'){
+    html += '<div class="mb-3"><label class="form-label small text-secondary">'+t('resetCodeLabel')+'</label><input id="resetCodeInput" class="form-control text-center" inputmode="numeric" autocomplete="one-time-code" maxlength="6" dir="ltr" style="font-size:1.4rem;letter-spacing:6px" oninput="this.value=westernDigits(this.value).replace(/\\D/g,\'\')"></div>';
+    html += '<div class="mb-3"><label class="form-label small text-secondary">'+t('newPasswordLabel')+'</label><input id="resetPwInput" class="form-control form-control-sm" type="password" autocomplete="new-password"></div>';
+    html += '<div class="mb-3"><label class="form-label small text-secondary">'+t('confirmPassword')+'</label><input id="resetPw2Input" class="form-control form-control-sm" type="password" autocomplete="new-password" onkeydown="if(event.key===\'Enter\') resetSubmit()"></div>';
+    html += '<button class="btn btn-dark w-100" onclick="resetSubmit()">'+t('resetBtn')+'</button>';
+    html += '<button class="btn btn-sm btn-outline-dark w-100 mt-2" onclick="forgotStart(state.resetIdentifier)">'+t('resendBtn')+'</button>';
+    html += '<a class="btn btn-sm btn-outline-success w-100 mt-2" target="_blank" rel="noopener" href="'+forgotWaLink()+'">'+t('forgotWhatsapp')+'</a>';
+    html += '<button class="btn btn-link btn-sm w-100 mt-1" onclick="state.authMode=\'join\'; state.authInfo=\'\'; state.authError=\'\'; render();">'+t('backToLogin')+'</button>';
   } else if(state.authMode==='join'){
     html += '<p class="small text-secondary" style="margin-bottom:8px">'+t('joinCodeHint')+'</p>';
     html += '<div class="mb-3"><input id="joinCodeInput" class="form-control form-control-sm" type="text" style="text-align:center;font-size:1.3rem;letter-spacing:3px;text-transform:uppercase" maxlength="6" placeholder="ABC123" value="'+esc(state.joinCodeDraft||'')+'" oninput="state.joinCodeDraft=this.value"></div>';
@@ -1305,6 +1557,7 @@ function renderAuth(){
     if(state.joinRole!=='assistant'){
       html += '<div class="mb-3"><label class="form-label small text-secondary">'+t('password')+'</label><input id="joinPasswordInput" class="form-control form-control-sm" type="password" onkeydown="if(event.key==\'Enter\') joinWithCode(document.getElementById(\'joinCodeInput\').value, this.value)"></div>';
     }
+    if(state.joinRole!=='assistant') html += '<div class="text-end mb-2"><a href="#" class="small" onclick="state.authMode=\'forgot\'; state.authError=\'\'; render(); return false;">'+t('forgotLink')+'</a></div>';
     html += '<button class="btn btn-dark w-100 mt-1" onclick="joinWithCode(document.getElementById(\'joinCodeInput\').value, document.getElementById(\'joinPasswordInput\')?document.getElementById(\'joinPasswordInput\').value:\'\')">'+t('joinBtn')+'</button>';
   } else {
     html += '<p class="small text-secondary" style="margin-bottom:8px">'+t('newCodeHint')+'</p>';
@@ -1702,8 +1955,9 @@ function renderSettings(){
   if(isTeacher()){
   html += '<!--s|account|lock|-->';
     html += '<div class="mb-3 pb-3 border-bottom"><h3 class="h6 fw-semibold">'+t('teacherPasswordTitle')+'</h3><p class="small text-secondary">'+t('teacherPasswordHint')+'</p>';
-    html += '<input id="teacherPasswordInput" class="form-control form-control-sm" type="password" placeholder="'+t('password')+'" value="">';
-    html += '<button class="btn btn-sm btn-outline-dark" style="margin-top:6px" onclick="saveTeacherPassword(document.getElementById(\'teacherPasswordInput\').value)">'+t('changePasswordBtn')+'</button>';
+    html += '<input id="oldPwInput" class="form-control form-control-sm mb-2" type="password" placeholder="'+t('currentPasswordLabel')+'" autocomplete="current-password">';
+    html += '<input id="teacherPasswordInput" class="form-control form-control-sm" type="password" placeholder="'+t('newPasswordLabel')+'" autocomplete="new-password">';
+    html += '<button class="btn btn-sm btn-outline-dark" style="margin-top:6px" onclick="changePassword(document.getElementById(\'oldPwInput\').value, document.getElementById(\'teacherPasswordInput\').value)">'+t('changePasswordBtn')+'</button>';
     html += '</div>';
   }
 
@@ -1817,22 +2071,10 @@ function renderSettings(){
 
   if(isTeacher()){
   html += '<!--s|classes|user|-->';
-  html += '<div class="mb-3 pb-3 border-bottom"><h3 class="h6 fw-semibold">'+t('exemptListTitle')+'</h3><div class="border rounded p-1 att-settingslist">';
-  if(state.members.length===0){ html += '<p class="small text-secondary">'+t('noMembersYet')+'</p>'; }
-  else state.members.forEach(function(m){
-    html += '<div class="d-flex align-items-center gap-2 py-1 border-bottom small"><input class="form-check-input mt-0" type="checkbox" '+(m.exempt?'checked':'')+' onchange="toggleExempt(\''+m.id+'\')"><span class="nm">'+esc(m.name)+'</span><span class="small text-secondary">'+t('groupLabel')[m.group]+'</span></div>';
-  });
+  html += '<div class="mb-3 pb-3 border-bottom"><h3 class="h6 fw-semibold">'+t('studentToolsTitle')+'</h3><div class="d-grid gap-2">';
+  html += '<button class="btn btn-outline-dark d-flex justify-content-between align-items-center" onclick="openTool(\'exempt\')"><span>'+t('exemptListTitle')+'</span><span class="badge rounded-pill border fw-normal att-chip">'+state.members.filter(function(m){return m.exempt;}).length+'</span></button>';
+  html += '<button class="btn btn-outline-dark d-flex justify-content-between align-items-center" onclick="openTool(\'bulkmove\')"><span>'+t('bulkMoveTitle')+'</span><span class="badge rounded-pill border fw-normal att-chip">'+state.members.length+'</span></button>';
   html += '</div></div>';
-
-  html += '<!--s|classes|move|-->';
-  html += '<div class="mb-3 pb-3 border-bottom"><h3 class="h6 fw-semibold">'+t('bulkMoveTitle')+'</h3><div class="border rounded p-1 att-settingslist">';
-  if(state.members.length===0){ html += '<p class="small text-secondary">'+t('noMembersYet')+'</p>'; }
-  else state.members.forEach(function(m){
-    html += '<div class="d-flex align-items-center gap-2 py-1 border-bottom small"><input class="form-check-input mt-0" type="checkbox" '+(state.bulkSelected[m.id]?'checked':'')+' onchange="state.bulkSelected[\''+m.id+'\']=this.checked"><span class="nm">'+esc(m.name)+'</span><span class="small text-secondary">'+t('groupLabel')[m.group]+'</span></div>';
-  });
-  html += '</div><div class="d-flex flex-wrap gap-2" style="margin-top:8px">';
-  GROUPS.forEach(function(g){ html += '<button class="btn btn-sm rounded-pill btn-outline-dark '+(state.bulkTargetGroup===g.id?'active':'')+'" onclick="state.bulkTargetGroup=\''+g.id+'\'; render();">'+t('groupLabel')[g.id]+'</button>'; });
-  html += '</div><button class="btn btn-sm btn-dark" style="margin-top:8px" onclick="bulkMove()">'+t('bulkMoveBtn')+'</button></div>';
   }
 
   html += '<!--s|payments|chart|wide-->';
@@ -1874,8 +2116,10 @@ function render(){
   if(!state.ready){ app.innerHTML = '<div class="text-center text-secondary small py-4">'+t('loading')+'</div>'; return; }
   if(state.adminSecret){ app.innerHTML = renderAdmin(); return; }
   if(state.authScreen){ app.innerHTML = renderAuth(); return; }
+  if(isUnverified()){ app.innerHTML = renderVerify(); return; }
   if(isExpired()){ app.innerHTML = renderPaywall(); return; }
   if(state.screen==='settings'){ app.innerHTML = renderSettings(); return; }
+  if(state.screen==='exempt' || state.screen==='bulkmove'){ app.innerHTML = renderTool(); return; }
   if(state.screen==='detail'){ app.innerHTML = renderDetail(); return; }
   app.innerHTML = renderMain();
 }
@@ -1895,4 +2139,9 @@ try {
   else if(!sessionStorage.getItem('vfix')){ sessionStorage.setItem('vfix', '1'); forceUpdate(); }
 } catch(e){}
 try{ const _adm = sessionStorage.getItem('adm'); if(_adm) adminLogin(_adm); }catch(e){}
-initLoad();
+initLoad().then(function(){
+  if(!OAUTH_RETURN) return;
+  if(OAUTH_RETURN.error || !OAUTH_RETURN.token){ state.authScreen = 'start'; state.authError = t('googleFail'); render(); return; }
+  state.gToken = OAUTH_RETURN.token;
+  googleStep('');
+});

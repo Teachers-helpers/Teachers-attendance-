@@ -1,4 +1,4 @@
-const I18N_VERSION = 'v23';
+const I18N_VERSION = 'v27';
 function arStudents(n){ return n==0 ? 'لا أحد' : n==1 ? 'طالب واحد' : n==2 ? 'طالبان' : n<=10 ? n+' طلاب' : n+' طالبًا'; }
 // Translations and calendar names (Arabic / English)
 const DAY_NAMES = {
@@ -52,7 +52,7 @@ const T = {
     newCodeCreated: c => 'تم إنشاء الكود: '+c+' — احتفظ به وشاركه مع باقي الأجهزة.',
     teacherOnlyNote: 'هذا الإجراء متاح فقط لصاحب الحساب (المعلم).', assistantBadge: 'مساعد',
     joinAsTeacherTab: 'معلم', joinAsAssistantTab: 'مساعد', wrongPassword: 'كلمة المرور غير صحيحة',
-    teacherPasswordTitle: 'كلمة مرور المعلم', teacherPasswordHint: 'مطلوبة لدخول أي جهاز جديد بصلاحية معلم كاملة.',
+    teacherPasswordTitle: 'كلمة مرور المعلم', teacherPasswordHint: 'لتغيير كلمة المرور اكتب الحالية ثم الجديدة (6 أحرف على الأقل). تُطلب لدخول أي جهاز جديد بصلاحية معلم كاملة.',
     changePasswordBtn: 'حفظ كلمة المرور', passwordSaved: 'تم حفظ كلمة المرور ✓',
     exportTitle: 'تصدير البيانات', exportHint: 'يشمل كل الأعضاء ببيانات حضورهم ومدفوعاتهم الحالية.',
     exportCsvBtn: 'تصدير Excel (CSV)', exportPdfBtn: 'طباعة / PDF',
@@ -146,7 +146,30 @@ const T = {
     promoteDone: (m, r, n) => 'تمت الترقية: انتقل '+arStudents(m)+'، وحُذف '+arStudents(r)+(n ? '، و'+arStudents(n)+' يحتاج موعدًا جديدًا' : '')+'.',
     promoteBackupFail: 'تعذّر حفظ نسخة احتياطية، لذلك لم تتم الترقية.',
     promoteUndoBtn: 'تراجع عن آخر ترقية', promoteUndoConfirm: 'استرجاع الطلاب والحضور والمدفوعات كما كانت قبل آخر ترقية؟',
-    promoteUndone: 'تم التراجع عن الترقية.', promoteLastAt: d => 'آخر ترقية بتاريخ '+d
+    promoteUndone: 'تم التراجع عن الترقية.', promoteLastAt: d => 'آخر ترقية بتاريخ '+d,
+    studentToolsTitle: 'إدارة الطلاب', toolSearchPh: 'ابحث بالاسم أو رقم الموبايل', toolAll: 'الكل', toolOnlyExempt: 'المعفيين فقط', toolOnlySelected: 'المحددين فقط',
+    toolShowing: (a, b) => 'عرض '+a+' من '+b, toolExemptCount: n => 'المعفيين: '+n, toolSelectedN: n => 'المحددين: '+n,
+    toolSelectAll: 'تحديد كل النتائج', toolClearSel: 'إلغاء التحديد', toolMoveTo: 'انقل إلى:', toolNoResults: 'لا توجد نتائج.',
+    toolPrev: 'السابق', toolNext: 'التالي', toolPageOf: (p, n) => 'صفحة '+p+' من '+n, toolNoneSelected: 'اختر طلابًا أولًا.',
+    toolMoveConfirm: (n, g) => 'نقل '+arStudents(n)+' إلى «'+g+'»؟', toolMoved: (n, g) => 'تم نقل '+arStudents(n)+' إلى «'+g+'».',
+    adminResetBtn: 'إعادة تعيين كلمة المرور', adminResetConfirm: 'إنشاء كلمة مرور مؤقتة جديدة لهذا الحساب؟ ستتوقف كلمة المرور القديمة فورًا.',
+    adminResetTitle: 'كلمة المرور المؤقتة', adminResetHint: 'أرسلها للمعلم. يدخل بها كمعلم ثم يغيّرها من الإعدادات ← الحساب.',
+    adminResetWa: pw => 'كلمة المرور المؤقتة لتطبيق السجل: '+pw+'\nادخل بها كمعلم، ثم غيّرها من الإعدادات ← الحساب.',
+    weakPassword: 'كلمة المرور يجب ألا تقل عن 6 أحرف.', loginLocked: 'تم إيقاف المحاولات مؤقتًا بسبب كثرة الأخطاء. حاول بعد 15 دقيقة.',
+    verifyTitle: 'تأكيد البريد الإلكتروني', verifyHint: e => 'أرسلنا كودًا من 6 أرقام إلى '+(e || 'بريدك')+'. اكتبه لتبدأ تجربتك المجانية.',
+    verifyYourCode: c => 'كود المعلم الخاص بك: '+c+' — احتفظ به.', verifyBtn: 'تأكيد', resendBtn: 'إعادة إرسال الكود',
+    otpSent: 'تم إرسال الكود إلى بريدك. تحقق أيضًا من الرسائل غير المرغوبة (Spam).', otpSendFail: 'تعذّر إرسال الكود الآن. أعد المحاولة بعد قليل أو تواصل معنا.',
+    otpInvalid: 'الكود غير صحيح.', otpExpired: 'انتهت صلاحية الكود. اطلب كودًا جديدًا.', otpLocked: 'محاولات خاطئة كثيرة. اطلب كودًا جديدًا.',
+    verifiedOk: 'تم تأكيد حسابك ✓', verifyAssistantMsg: 'حساب المعلم لم يتم تأكيده بعد. اطلب من المعلم تأكيد بريده الإلكتروني.',
+    verifyWaText: c => 'لم يصلني كود تأكيد تطبيق السجل. كود المعلم: '+c, verifyWaBtn: 'لا يصلني الكود — تواصل على واتساب',
+    forgotLink: 'نسيت كلمة المرور؟', forgotTitle: 'استعادة كلمة المرور', forgotHint: 'اكتب كود المعلم أو بريدك الإلكتروني أو رقم موبايلك المسجّل، وسنرسل كودًا إلى بريدك.',
+    forgotPh: 'كود المعلم / البريد / الموبايل', forgotEnter: 'اكتب كود المعلم أو بريدك أو موبايلك.', sendCodeBtn: 'إرسال الكود',
+    forgotWhatsapp: 'لا يصلني الكود — تواصل على واتساب', forgotWaText: id => 'نسيت كلمة مرور تطبيق السجل. بياناتي: '+id, backToLogin: 'رجوع لتسجيل الدخول',
+    resetSent: 'إذا كان الحساب موجودًا فقد أرسلنا كودًا من 6 أرقام إلى بريده الإلكتروني (صالح 10 دقائق). اكتبه هنا مع كلمة المرور الجديدة.',
+    resetCodeLabel: 'الكود المكوّن من 6 أرقام', newPasswordLabel: 'كلمة المرور الجديدة', currentPasswordLabel: 'كلمة المرور الحالية', resetBtn: 'تغيير كلمة المرور',
+    adminUnverified: 'غير مؤكد', adminVerifyBtn: 'تأكيد يدويًا', stUnverified: 'غير مؤكدة',
+    googleBtn: 'المتابعة باستخدام Google', googleOr: '— أو —', googlePhoneTitle: 'خطوة أخيرة',
+    googlePhoneHint: 'اكتب رقم موبايلك لإكمال إنشاء حسابك. نستخدمه للتواصل معك فقط.', googleFail: 'تعذّر الدخول بحساب Google. حاول مرة أخرى.', googleContinue: 'متابعة'
   },
   en: {
     appTitle: 'Register', add: '+ Add', settings: 'Settings', back: '&#8592; Back',
@@ -189,7 +212,7 @@ const T = {
     newCodeCreated: c => 'Code created: '+c+' — save it and share it with other devices.',
     teacherOnlyNote: 'Only the account owner (teacher) can do this.', assistantBadge: 'Assistant',
     joinAsTeacherTab: 'Teacher', joinAsAssistantTab: 'Assistant', wrongPassword: 'Incorrect password',
-    teacherPasswordTitle: 'Teacher password', teacherPasswordHint: 'Required to enter full teacher access on any new device.',
+    teacherPasswordTitle: 'Teacher password', teacherPasswordHint: 'To change it, type the current password and then the new one (at least 6 characters). Required to enter full teacher access on a new device.',
     changePasswordBtn: 'Save password', passwordSaved: 'Password saved ✓',
     exportTitle: 'Export data', exportHint: 'Includes every member with their current attendance and payment data.',
     exportCsvBtn: 'Export Excel (CSV)', exportPdfBtn: 'Print / PDF',
@@ -283,6 +306,29 @@ const T = {
     promoteDone: (m, r, n) => 'Promotion done: '+m+' moved up, '+r+' deleted'+(n ? ', '+n+' need a new time' : '')+'.',
     promoteBackupFail: 'Could not save a safety copy, so nothing was changed.',
     promoteUndoBtn: 'Undo last promotion', promoteUndoConfirm: 'Restore the students, attendance and payments as they were before the last promotion?',
-    promoteUndone: 'Promotion undone.', promoteLastAt: d => 'Last promotion on '+d
+    promoteUndone: 'Promotion undone.', promoteLastAt: d => 'Last promotion on '+d,
+    studentToolsTitle: 'Student tools', toolSearchPh: 'Search by name or phone', toolAll: 'All', toolOnlyExempt: 'Exempt only', toolOnlySelected: 'Selected only',
+    toolShowing: (a, b) => 'Showing '+a+' of '+b, toolExemptCount: n => 'Exempt: '+n, toolSelectedN: n => 'Selected: '+n,
+    toolSelectAll: 'Select all results', toolClearSel: 'Clear selection', toolMoveTo: 'Move to:', toolNoResults: 'No results.',
+    toolPrev: 'Previous', toolNext: 'Next', toolPageOf: (p, n) => 'Page '+p+' of '+n, toolNoneSelected: 'Select some students first.',
+    toolMoveConfirm: (n, g) => 'Move '+n+' students to "'+g+'"?', toolMoved: (n, g) => n+' students moved to "'+g+'".',
+    adminResetBtn: 'Reset password', adminResetConfirm: 'Create a new temporary password for this account? The old password stops working immediately.',
+    adminResetTitle: 'Temporary password', adminResetHint: 'Send it to the teacher. They log in as a teacher with it, then change it in Settings → Account.',
+    adminResetWa: pw => 'Your temporary password for the register app: '+pw+'\nLog in as a teacher with it, then change it in Settings → Account.',
+    weakPassword: 'The password must be at least 6 characters.', loginLocked: 'Too many wrong attempts. Try again in 15 minutes.',
+    verifyTitle: 'Confirm your email', verifyHint: e => 'We sent a 6-digit code to '+(e || 'your email')+'. Enter it to start your free trial.',
+    verifyYourCode: c => 'Your teacher code: '+c+' — keep it.', verifyBtn: 'Confirm', resendBtn: 'Resend code',
+    otpSent: 'The code was sent to your email. Check your spam folder too.', otpSendFail: 'Could not send the code right now. Try again shortly or contact us.',
+    otpInvalid: 'Wrong code.', otpExpired: 'The code has expired. Ask for a new one.', otpLocked: 'Too many wrong tries. Ask for a new code.',
+    verifiedOk: 'Your account is confirmed ✓', verifyAssistantMsg: 'The teacher account is not confirmed yet. Ask the teacher to confirm their email.',
+    verifyWaText: c => 'I did not get the register app confirmation code. Teacher code: '+c, verifyWaBtn: 'No code? Contact us on WhatsApp',
+    forgotLink: 'Forgot password?', forgotTitle: 'Recover your password', forgotHint: 'Enter your teacher code, email or registered mobile number and we will email you a code.',
+    forgotPh: 'Teacher code / email / mobile', forgotEnter: 'Enter your teacher code, email or mobile.', sendCodeBtn: 'Send code',
+    forgotWhatsapp: 'No code? Contact us on WhatsApp', forgotWaText: id => 'I forgot my register app password. My details: '+id, backToLogin: 'Back to log in',
+    resetSent: 'If the account exists, we emailed a 6-digit code to its address (valid 10 minutes). Enter it here with your new password.',
+    resetCodeLabel: '6-digit code', newPasswordLabel: 'New password', currentPasswordLabel: 'Current password', resetBtn: 'Change password',
+    adminUnverified: 'Not confirmed', adminVerifyBtn: 'Confirm by hand', stUnverified: 'Unconfirmed',
+    googleBtn: 'Continue with Google', googleOr: '— or —', googlePhoneTitle: 'One last step',
+    googlePhoneHint: 'Enter your mobile number to finish creating your account. We only use it to contact you.', googleFail: 'Could not sign in with Google. Please try again.', googleContinue: 'Continue'
   }
 };
