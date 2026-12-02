@@ -248,6 +248,11 @@ details > summary { cursor: pointer; font-weight: 600; }
 .att-toolrow .nm { font-weight: 600; }
 .att-toolrow:hover { background: var(--bg); }
 
+.att-test-grade { font-weight: 700; margin: .9rem 0 .3rem; padding-bottom: .25rem; border-bottom: 2px solid var(--line); }
+.att-trow { display: flex; align-items: center; gap: .6rem; padding: .45rem 0; border-bottom: 1px solid var(--line); }
+.att-trow .nm { font-weight: 600; }
+.att-score { width: 5rem; text-align: center; padding-inline: .3rem; }
+
 /* ---------- print (PDF export) ---------- */
 #printReport { display: none; }
 #printReport table { border-collapse: collapse; width: 100%; margin-bottom: 1.5rem; font-size: .85rem; }

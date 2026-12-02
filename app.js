@@ -88,7 +88,7 @@ let state = {
   members: [], attendance: {}, payments: {},
   settings: DEFAULT_SETTINGS, ready: false,
   teacherCode: null, authScreen: null, authMode: 'create', joinRole: 'teacher', joinCodeDraft: '', authError: '',
-  settingsTab: 'account', authInfo: '', resetIdentifier: '', verifyErr: '', verifyMsg: '', otpCooldownUntil: 0, promoteMsg: '', tool: {query:'', group:'all', grade:'all', only:false, page:0, msg:''}, license: null, licenseMsg: '', licenseOk: false, plansInfo: null, adminSecret: null,
+  tests: [], testId: null, testCreating: false, testDraft: null, testView: {grade:'all', query:'', page:0}, settingsTab: 'account', authInfo: '', resetIdentifier: '', verifyErr: '', verifyMsg: '', otpCooldownUntil: 0, promoteMsg: '', tool: {query:'', group:'all', grade:'all', only:false, page:0, msg:''}, license: null, licenseMsg: '', licenseOk: false, plansInfo: null, adminSecret: null,
   adm: {reset:null, msgErr:false, plans:[], year:{start:'',end:'',before:15,after:15}, plan:null, count:1, note:'', query:'', result:[], resultNote:'', accounts:[], codes:[], stats:null, msg:''}, welcomeMsg: '', monthlySummaryMsg: '', dismissedSevere: false,
   screen: 'main', selectedMemberId: null, selectedGroup: GROUPS[0].id, selectedHourSlot: 'all',
   tab: 'attendance', sortDir: 'asc', search: '', selectedDate: todayISO(),
@@ -115,7 +115,7 @@ async function fetchByCode(code){
   return (rows && rows[0] && rows[0].payload) || null;
 }
 async function pushByCode(code, payload){ await rpc('push_data', {p_id: code, p_payload: payload}); }
-const APP_VERSION = 'v27';
+const APP_VERSION = 'v29';
 // clears the saved copy of the app on this device and reloads, so the newest files are used
 async function forceUpdate(){
   try { const regs = await navigator.serviceWorker.getRegistrations(); for(const r of regs) await r.unregister(); } catch(e){}
@@ -125,10 +125,10 @@ async function forceUpdate(){
 function versionLine(){
   return '<div class="d-flex align-items-center gap-2 small text-secondary mb-3"><span dir="ltr">'+APP_VERSION+'</span><button class="btn btn-sm btn-outline-dark" onclick="forceUpdate()">'+t('updateApp')+'</button></div>';
 }
-// ---- Continue with Google (Supabase Auth + Google). Google confirms the email, so no emailed code is needed ----
+// ---- Continue with Facebook (Supabase Auth + Facebook). A Facebook sign-in is trusted, so no emailed code is needed ----
 const SB_BASE = SUPABASE_URL.replace('/rest/v1', '');
-function googleSignIn(){
-  location.href = SB_BASE + '/auth/v1/authorize?provider=google&redirect_to=' + encodeURIComponent(location.origin + location.pathname);
+function facebookSignIn(){
+  location.href = SB_BASE + '/auth/v1/authorize?provider=facebook&redirect_to=' + encodeURIComponent(location.origin + location.pathname);
 }
 function readOAuthReturn(){
   try {
@@ -140,30 +140,30 @@ function readOAuthReturn(){
   } catch(e){ return null; }
 }
 const OAUTH_RETURN = readOAuthReturn();
-async function googleStep(phone){
+async function facebookStep(phone){
   try {
-    const r = await rpc('google_login', {p_phone: phone || null}, state.gToken);
+    const r = await rpc('facebook_login', {p_phone: phone || null}, state.gToken);
     if(!r || !r.ok){                                   // brand-new teacher: ask for the mobile number first
-      state.authScreen = 'start'; state.authMode = 'gphone'; state.authError = ''; render(); return;
+      state.authScreen = 'start'; state.authMode = 'fbphone'; state.authError = ''; render(); return;
     }
     state.gToken = null;
     state.joinRole = 'teacher'; state.authMode = 'join';
     await joinWithCode(r.code, '', true);
     if(r.created){ state.welcomeMsg = t('newCodeCreated')(r.code)+' '+t('trialStarted'); render(); }
   } catch(e){
-    state.authScreen = 'start'; state.authMode = phone ? 'gphone' : 'create';
-    state.authError = e.code === 'contact_taken' ? t('contactTaken') : e.code === 'bad_phone' ? t('badPhone') : t('googleFail');
+    state.authScreen = 'start'; state.authMode = phone ? 'fbphone' : 'create';
+    state.authError = e.code === 'contact_taken' ? t('contactTaken') : e.code === 'bad_phone' ? t('badPhone') : t('facebookFail');
     render();
   }
 }
-function googlePhoneSubmit(){
-  const e = document.getElementById('gPhoneInput');
-  googleStep(normPhone(e ? e.value : ''));
+function facebookPhoneSubmit(){
+  const e = document.getElementById('fbPhoneInput');
+  facebookStep(normPhone(e ? e.value : ''));
 }
-function googleButtonHtml(){
-  return '<button class="btn btn-outline-dark w-100 d-flex align-items-center justify-content-center gap-2 mb-2" onclick="googleSignIn()">'
-    + '<svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.5l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.1C12.4 13.6 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.6 5.9c4.4-4.1 7-10.1 7-17.6z"/><path fill="#FBBC05" d="M10.5 28.7c-.5-1.5-.8-3-.8-4.7s.3-3.2.8-4.7l-7.9-6.1C.9 16.4 0 20.1 0 24s.9 7.6 2.6 10.8l7.9-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.6-5.9c-2.1 1.4-4.8 2.3-8.3 2.3-6.3 0-11.6-4.1-13.5-9.8l-7.9 6.1C6.5 42.6 14.6 48 24 48z"/></svg>'
-    + '<span>'+t('googleBtn')+'</span></button><div class="text-center small text-secondary mb-3">'+t('googleOr')+'</div>';
+function facebookButtonHtml(){
+  return '<button class="btn btn-outline-dark w-100 d-flex align-items-center justify-content-center gap-2 mb-2" onclick="facebookSignIn()">'
+    + '<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="#1877F2" d="M24 12.07C24 5.4 18.63 0 12 0S0 5.4 0 12.07C0 18.1 4.39 23.1 10.13 24v-8.44H7.08v-3.49h3.05V9.41c0-3.02 1.8-4.7 4.54-4.7 1.31 0 2.68.24 2.68.24v2.97h-1.5c-1.5 0-1.96.93-1.96 1.89v2.26h3.33l-.53 3.49h-2.8V24C19.61 23.1 24 18.1 24 12.07z"/></svg>'
+    + '<span>'+t('facebookBtn')+'</span></button><div class="text-center small text-secondary mb-3">'+t('facebookOr')+'</div>';
 }
 
 // ---- Email verification code + forgot password ----
@@ -369,7 +369,7 @@ function cloudConfig(){
   return {fee: state.settings.fee, cycleMode: state.settings.cycleMode, hourSlots: state.settings.hourSlots, grades: state.settings.grades, slotGrades: state.settings.slotGrades, schoolYear: state.settings.schoolYear, pauses: state.settings.pauses, payPlan: state.settings.payPlan, terms: state.settings.terms};
 }
 function buildPayload(){
-  return {members: state.members, attendance: state.attendance, payments: state.payments, config: cloudConfig()};
+  return {members: state.members, attendance: state.attendance, payments: state.payments, tests: state.tests, config: cloudConfig()};
 }
 function markSyncPending(pending){
   state.pendingSync = pending;
@@ -392,6 +392,7 @@ function persistAll(){
   saveLocal('members', state.members);
   saveLocal('attendance', state.attendance);
   saveLocal('payments', state.payments);
+  saveLocal('tests', state.tests);
   if(state.teacherCode){ pushNow(); }
 }
 function persistSettings(){
@@ -442,6 +443,7 @@ async function initLoad(){
     state.members = loadLocal('members', []);
     state.attendance = loadLocal('attendance', {});
     state.payments = loadLocal('payments', {});
+    state.tests = loadLocal('tests', []);
 
     if(state.pendingSync){
       try { await pushByCode(state.teacherCode, buildPayload()); markSyncPending(false); }
@@ -454,6 +456,7 @@ async function initLoad(){
         state.members = (remote && remote.members) || state.members;
         state.attendance = (remote && remote.attendance) || state.attendance;
         state.payments = (remote && remote.payments) || state.payments;
+        state.tests = (remote && remote.tests) || state.tests;
         if(remote && remote.config){
           state.settings.fee = remote.config.fee != null ? remote.config.fee : state.settings.fee;
           state.settings.cycleMode = remote.config.cycleMode || state.settings.cycleMode;
@@ -464,7 +467,7 @@ async function initLoad(){
       state.settings.schoolYear = remote.config.schoolYear || state.settings.schoolYear; state.settings.pauses = remote.config.pauses || state.settings.pauses || [];
           saveLocal('settings', state.settings);
         }
-        saveLocal('members', state.members); saveLocal('attendance', state.attendance); saveLocal('payments', state.payments);
+        saveLocal('members', state.members); saveLocal('attendance', state.attendance); saveLocal('payments', state.payments); saveLocal('tests', state.tests);
       } catch(e){
         markSyncPending(true);
       }
@@ -475,6 +478,7 @@ async function initLoad(){
     state.members = loadLocal('members', []);
     state.attendance = loadLocal('attendance', {});
     state.payments = loadLocal('payments', {});
+    state.tests = loadLocal('tests', []);
     state.authScreen = 'start';
   }
   state.ready = true;
@@ -512,8 +516,8 @@ async function createNewCode(password, confirm, email, phone){
   state.teacherCode = code;
   state.role = 'teacher';
   saveLocal('teacherCode', code); saveLocal('role', 'teacher'); saveLocal('settings', state.settings); saveLicense();
-  state.members = []; state.attendance = {}; state.payments = {};
-  saveLocal('members', []); saveLocal('attendance', {}); saveLocal('payments', {});
+  state.members = []; state.attendance = {}; state.payments = {}; state.tests = [];
+  saveLocal('members', []); saveLocal('attendance', {}); saveLocal('payments', {}); saveLocal('tests', []);
   markSyncPending(false);
   state.authScreen = null;
   state.welcomeMsg = t('newCodeCreated')(code);
@@ -540,7 +544,7 @@ async function joinWithCode(codeInput, passwordInput, skipLogin){
     state.teacherCode = code;
     state.role = role;
     saveLocal('teacherCode', code); saveLocal('role', role);
-    state.members = remote.members || []; state.attendance = remote.attendance || {}; state.payments = remote.payments || {};
+    state.members = remote.members || []; state.attendance = remote.attendance || {}; state.payments = remote.payments || {}; state.tests = remote.tests || [];
     if(remote.config){
       state.settings.fee = remote.config.fee != null ? remote.config.fee : state.settings.fee;
       state.settings.cycleMode = remote.config.cycleMode || state.settings.cycleMode;
@@ -551,7 +555,7 @@ async function joinWithCode(codeInput, passwordInput, skipLogin){
       state.settings.schoolYear = remote.config.schoolYear || state.settings.schoolYear; state.settings.pauses = remote.config.pauses || state.settings.pauses || [];
       saveLocal('settings', state.settings);
     }
-    saveLocal('members', state.members); saveLocal('attendance', state.attendance); saveLocal('payments', state.payments);
+    saveLocal('members', state.members); saveLocal('attendance', state.attendance); saveLocal('payments', state.payments); saveLocal('tests', state.tests);
     markSyncPending(false);
     await refreshLicense();
     state.authScreen = null;
@@ -999,7 +1003,7 @@ function setLang(v){
 async function syncNow(){
   if(!state.teacherCode) return;
   state.syncStatus = t('syncing'); render();
-  try { await pushByCode(state.teacherCode, {members: state.members, attendance: state.attendance, payments: state.payments}); state.syncStatus = t('syncSuccess'); }
+  try { await pushByCode(state.teacherCode, buildPayload()); state.syncStatus = t('syncSuccess'); }
   catch(e){ state.syncStatus = t('syncFail'); }
   render();
 }
@@ -1021,6 +1025,192 @@ function bulkMove(){
   persistAll();
   if(state.tool) state.tool.msg = t('toolMoved')(ids.length, gname);
   render();
+}
+
+// ---- Tests tab: attendance (and optional score) for an exam day the teacher sets, saved in every student's log ----
+const TEST_PAGE = 50;
+function newTestId(){ return 't_'+Date.now().toString(36)+Math.random().toString(36).slice(2, 6); }
+function allGradeKeys(){ return getGrades().concat(['']); }                       // '' = students without a grade
+function gradeKeyLabel(k){ return k === '' ? t('noGrade') : k; }
+function testGradeMatch(test, m){ return !test.grades || test.grades.indexOf(m.grade || '') >= 0; }
+function getTest(id){ return state.tests.find(function(x){ return x.id === id; }); }
+function testGradesLabel(test){ return !test.grades ? t('gradesAll') : test.grades.map(gradeKeyLabel).join('، '); }
+function persistTests(){
+  saveLocal('tests', state.tests);
+  if(!state.teacherCode) return;
+  // one push at a time, always sending the newest data
+  state.testPushChain = (state.testPushChain || Promise.resolve()).then(function(){
+    return pushByCode(state.teacherCode, buildPayload()).then(function(){ markSyncPending(false); });
+  }).catch(function(e){
+    markSyncPending(true);
+    if(e && e.code === 'subscription_expired'){ if(!isUnverified()) state.license = {state: 'expired'}; saveLicense(); render(); }
+  });
+}
+function openTests(){ state.screen = 'tests'; state.testCreating = false; render(); }
+function startNewTest(){
+  state.testDraft = {name: '', date: todayISO(), max: '', grades: allGradeKeys()};
+  state.testCreating = true; render();
+}
+function setTestDraftDate(iso){ state.testDraft.date = iso; }
+function toggleDraftGrade(i){
+  const k = allGradeKeys()[i], g = state.testDraft.grades, at = g.indexOf(k);
+  if(at >= 0) g.splice(at, 1); else g.push(k);
+  render();
+}
+function draftGradesAll(on){ state.testDraft.grades = on ? allGradeKeys() : []; render(); }
+function createTest(){
+  const d = state.testDraft, iso = readDate('testDate') || d.date;
+  if(!iso){ alert(t('testNeedDate')); return; }
+  if(!d.grades.length){ alert(t('testNeedGrade')); return; }
+  const mx = String(d.max == null ? '' : d.max).trim();
+  const test = {id: newTestId(), name: (d.name || '').trim() || t('testDefaultName'), date: iso, max: mx !== '' && !isNaN(Number(mx)) ? Number(mx) : null,
+                grades: d.grades.length === allGradeKeys().length ? null : d.grades.slice(), roster: [], present: {}, score: {}, created: todayISO()};
+  test.roster = state.members.filter(function(m){ return testGradeMatch(test, m); }).map(function(m){ return m.id; });
+  state.tests.push(test);
+  persistTests();
+  state.testCreating = false; state.testId = test.id; state.testView = {grade: 'all', query: '', page: 0}; state.screen = 'test';
+  render();
+}
+function openTest(id){
+  const test = getTest(id); if(!test) return;
+  // a test that is today or later also picks up students who joined after it was made
+  if(test.date >= todayISO()){
+    const have = {}; test.roster.forEach(function(x){ have[x] = true; });
+    let added = false;
+    state.members.forEach(function(m){ if(!have[m.id] && testGradeMatch(test, m)){ test.roster.push(m.id); added = true; } });
+    if(added) persistTests();
+  }
+  state.testId = id; state.testView = {grade: 'all', query: '', page: 0}; state.screen = 'test'; render();
+}
+function closeTest(){ state.screen = 'tests'; render(); }
+function deleteTest(id){
+  if(!confirm(t('testDeleteConfirm'))) return;
+  state.tests = state.tests.filter(function(x){ return x.id !== id; });
+  persistTests(); state.screen = 'tests'; render();
+}
+function renameTest(id, v){ const x = getTest(id); if(x){ x.name = (v || '').trim() || t('testDefaultName'); persistTests(); } }
+function setTestMax(id, v){ const x = getTest(id); if(x){ const s = String(v||'').trim(); x.max = s !== '' && !isNaN(Number(s)) ? Number(s) : null; persistTests(); refreshTestList(); } }
+function setTestDate(id, iso){ const x = getTest(id); if(x && iso){ x.date = iso; persistTests(); render(); } }
+function testViewSet(key, v){ state.testView[key] = v; state.testView.page = 0; render(); }
+function testSearch(v){ state.testView.query = v; state.testView.page = 0; refreshTestList(); }
+function testPage(d){ state.testView.page += d; refreshTestList(); }
+function testToggle(tid, mid){
+  const x = getTest(tid); if(!x) return;
+  if(x.present[mid]) delete x.present[mid]; else x.present[mid] = true;
+  persistTests(); refreshTestList();
+}
+function testScore(tid, mid, v){
+  const x = getTest(tid); if(!x) return;
+  const s = String(v == null ? '' : v).trim();
+  if(s === '' || isNaN(Number(s))) delete x.score[mid]; else x.score[mid] = Number(s);
+  persistTests();                                    // no redraw: the cursor must stay in the next box
+}
+function testMarkAll(on){
+  const x = getTest(state.testId); if(!x) return;
+  testRows(x).forEach(function(m){ if(on) x.present[m.id] = true; else delete x.present[m.id]; });
+  persistTests(); refreshTestList();
+}
+function testRows(test){
+  const v = state.testView || {grade: 'all', query: '', page: 0}, q = westernDigits(v.query || '').trim().toLowerCase();
+  const inTest = {}; test.roster.forEach(function(id){ inTest[id] = true; }); Object.keys(test.present).forEach(function(id){ inTest[id] = true; });
+  const order = getGrades();
+  const rank = function(m){ const i = order.indexOf(m.grade || ''); return i < 0 ? 9999 : i; };
+  const list = state.members.filter(function(m){
+    if(!inTest[m.id]) return false;
+    if(v.grade !== 'all' && (m.grade || '') !== v.grade) return false;
+    if(q && String(m.name).toLowerCase().indexOf(q) < 0 && westernDigits(m.phone||'').indexOf(q) < 0) return false;
+    return true;
+  });
+  list.sort(function(a, b){ return rank(a) - rank(b) || String(a.name).localeCompare(String(b.name), 'ar'); });
+  return list;
+}
+function refreshTestList(){ const el = document.getElementById('testList'); if(el) el.innerHTML = renderTestList(); }
+function renderTestList(){
+  const x = getTest(state.testId); if(!x) return '';
+  const all = testRows(x), pages = Math.max(1, Math.ceil(all.length / TEST_PAGE));
+  if(state.testView.page >= pages) state.testView.page = pages - 1;
+  if(state.testView.page < 0) state.testView.page = 0;
+  const slice = all.slice(state.testView.page * TEST_PAGE, (state.testView.page + 1) * TEST_PAGE);
+  const here = all.filter(function(m){ return x.present[m.id]; }).length;
+  let h = '<div class="small d-flex flex-wrap justify-content-between gap-2 mb-2"><span class="text-secondary">'+t('toolShowing')(slice.length, all.length)+'</span><span class="fw-semibold">'+t('testPresentOf')(here, all.length)+'</span></div>';
+  if(all.length === 0) return h + '<p class="small text-secondary mb-0">'+t('toolNoResults')+'</p>';
+  const tot = {}, pr = {};
+  all.forEach(function(m){ const k = m.grade || ''; tot[k] = (tot[k]||0) + 1; if(x.present[m.id]) pr[k] = (pr[k]||0) + 1; });
+  let last = null;
+  slice.forEach(function(m){
+    const k = m.grade || '';
+    if(k !== last){ last = k; h += '<div class="att-test-grade">'+esc(gradeKeyLabel(k))+' <span class="small text-secondary">('+(pr[k]||0)+'/'+tot[k]+')</span></div>'; }
+    const on = !!x.present[m.id];
+    h += '<div class="att-trow"><button class="btn btn-sm att-check '+(on?'btn-dark':'btn-outline-dark')+'" onclick="testToggle(\''+x.id+'\',\''+m.id+'\')" aria-label="'+t('testStatusPresent')+'">'+(on?'&#10003;':'')+'</button>';
+    h += '<span class="nm">'+esc(m.name)+'</span>';
+    h += '<input type="number" step="any" inputmode="decimal" class="form-control form-control-sm att-score" placeholder="'+(x.max != null ? '/'+x.max : t('testScorePh'))+'" value="'+(x.score[m.id] != null ? esc(x.score[m.id]) : '')+'" onchange="testScore(\''+x.id+'\',\''+m.id+'\', this.value)"></div>';
+  });
+  if(pages > 1){
+    h += '<div class="d-flex align-items-center justify-content-between gap-2 mt-3"><button class="btn btn-sm btn-outline-dark" '+(state.testView.page===0?'disabled':'')+' onclick="testPage(-1)">'+t('toolPrev')+'</button><span class="small text-secondary">'+t('toolPageOf')(state.testView.page+1, pages)+'</span>';
+    h += '<button class="btn btn-sm btn-outline-dark" '+(state.testView.page>=pages-1?'disabled':'')+' onclick="testPage(1)">'+t('toolNext')+'</button></div>';
+  }
+  return h;
+}
+function testStatus(test, id){
+  if(test.present[id]) return 'present';
+  return test.date <= todayISO() ? 'absent' : 'upcoming';
+}
+function renderTests(){
+  let h = '<div class="att-set-head"><button class="btn btn-sm btn-outline-dark" onclick="state.screen=\'main\'; render();">'+t('back')+'</button><h2>'+t('testsTitle')+'</h2></div>';
+  if(!state.testCreating){
+    h += '<button class="btn btn-dark mb-3" onclick="startNewTest()">'+t('newTestBtn')+'</button>';
+  } else {
+    const d = state.testDraft, keys = allGradeKeys();
+    h += '<div class="att-set mb-3"><h3 class="att-set-title"><span>'+t('newTestBtn')+'</span></h3>';
+    h += '<div class="mb-2"><label class="form-label small text-secondary">'+t('testName')+'</label><input class="form-control form-control-sm" placeholder="'+t('testDefaultName')+'" value="'+esc(d.name)+'" oninput="state.testDraft.name=this.value"></div>';
+    h += '<div class="d-flex flex-wrap align-items-center gap-2 mb-2"><label class="small text-secondary">'+t('testDate')+'</label>'+dateField('testDate', d.date, 'setTestDraftDate', [])+'</div>';
+    h += '<div class="d-flex flex-wrap align-items-center gap-2 mb-3"><label class="small text-secondary">'+t('testMax')+'</label><input type="number" step="any" min="0" class="form-control form-control-sm" style="width:6rem" dir="ltr" value="'+esc(d.max)+'" oninput="state.testDraft.max=this.value"></div>';
+    h += '<div class="small text-secondary mb-1">'+t('testGradesTitle')+'</div><div class="d-flex flex-wrap gap-2 mb-2">';
+    keys.forEach(function(k, i){ h += '<button class="btn btn-sm rounded-pill btn-outline-dark '+(d.grades.indexOf(k)>=0?'active':'')+'" onclick="toggleDraftGrade('+i+')">'+esc(gradeKeyLabel(k))+'</button>'; });
+    h += '</div><div class="d-flex flex-wrap gap-2"><button class="btn btn-sm btn-outline-dark" onclick="draftGradesAll(true)">'+t('toolAll')+'</button><button class="btn btn-sm btn-outline-dark" onclick="draftGradesAll(false)">'+t('testNone')+'</button>';
+    h += '<button class="btn btn-sm btn-dark" onclick="createTest()">'+t('testCreateBtn')+'</button><button class="btn btn-sm btn-link text-secondary" onclick="state.testCreating=false; render();">'+t('cancel')+'</button></div></div>';
+  }
+  const list = state.tests.slice().sort(function(a, b){ return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; });
+  if(list.length === 0) h += '<p class="small text-secondary">'+t('testNoneYet')+'</p>';
+  list.forEach(function(x){
+    const ids = {}; x.roster.forEach(function(id){ ids[id] = true; }); Object.keys(x.present).forEach(function(id){ ids[id] = true; });
+    const total = state.members.filter(function(m){ return ids[m.id]; }).length, here = state.members.filter(function(m){ return x.present[m.id]; }).length;
+    h += '<div class="att-set mb-3"><div class="d-flex justify-content-between align-items-start gap-2"><div><div class="fw-bold">'+esc(x.name)+'</div><div class="small text-secondary">'+esc(formatDateAr(x.date))+'</div><div class="small text-secondary">'+esc(testGradesLabel(x))+'</div></div>';
+    h += '<span class="badge rounded-pill border fw-normal att-chip">'+t('testPresentOf')(here, total)+'</span></div>';
+    h += '<button class="btn btn-sm btn-outline-dark mt-2" onclick="openTest(\''+x.id+'\')">'+t('testOpen')+'</button></div>';
+  });
+  return h;
+}
+function renderTest(){
+  const x = getTest(state.testId);
+  if(!x){ state.screen = 'tests'; return renderTests(); }
+  const v = state.testView;
+  let h = '<div class="att-set-head"><button class="btn btn-sm btn-outline-dark" onclick="closeTest()">'+t('back')+'</button><h2>'+esc(x.name)+'</h2></div>';
+  h += '<div class="att-set mb-3"><div class="mb-2"><input class="form-control form-control-sm" value="'+esc(x.name)+'" onchange="renameTest(\''+x.id+'\', this.value)"></div>';
+  h += '<div class="d-flex flex-wrap align-items-center gap-2 mb-2"><label class="small text-secondary">'+t('testDate')+'</label>'+dateField('testEditDate', x.date, 'setTestDate', [x.id])+'</div>';
+  h += '<div class="d-flex flex-wrap align-items-center gap-2 mb-2"><label class="small text-secondary">'+t('testMax')+'</label><input type="number" step="any" min="0" class="form-control form-control-sm" style="width:6rem" dir="ltr" value="'+esc(x.max == null ? '' : x.max)+'" onchange="setTestMax(\''+x.id+'\', this.value)"></div>';
+  h += '<div class="small text-secondary">'+esc(testGradesLabel(x))+'</div></div>';
+  h += '<div class="att-set mb-3"><input class="form-control form-control-sm mb-2" type="search" placeholder="'+t('toolSearchPh')+'" value="'+esc(v.query)+'" oninput="testSearch(this.value)">';
+  h += '<div class="d-flex flex-wrap gap-2 mb-2"><button class="btn btn-sm rounded-pill btn-outline-dark '+(v.grade==='all'?'active':'')+'" onclick="testViewSet(\'grade\',\'all\')">'+t('toolAll')+'</button>';
+  const keys = (x.grades || allGradeKeys());
+  keys.forEach(function(k, i){ h += '<button class="btn btn-sm rounded-pill btn-outline-dark '+(v.grade===k?'active':'')+'" onclick="testViewSet(\'grade\', allGradeKeys()[\''+allGradeKeys().indexOf(k)+'\'])">'+esc(gradeKeyLabel(k))+'</button>'; });
+  h += '</div><div class="d-flex flex-wrap gap-2"><button class="btn btn-sm btn-outline-dark" onclick="testMarkAll(true)">'+t('testMarkAll')+'</button><button class="btn btn-sm btn-outline-dark" onclick="testMarkAll(false)">'+t('testClear')+'</button></div></div>';
+  h += '<div class="att-set" id="testList">'+renderTestList()+'</div>';
+  h += '<div class="mt-3"><button class="btn btn-sm btn-outline-danger" onclick="deleteTest(\''+x.id+'\')">'+t('testDelete')+'</button></div>';
+  return h;
+}
+function memberTestsHtml(m){
+  const list = state.tests.filter(function(x){ return x.roster.indexOf(m.id) >= 0 || x.present[m.id]; })
+                          .sort(function(a, b){ return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; });
+  let h = '<div class="mb-3 pb-3 border-bottom"><h3 class="h6 fw-semibold">'+t('testSection')+'</h3>';
+  if(list.length === 0) return h + '<span class="small text-secondary">'+t('testNoneForStudent')+'</span></div>';
+  list.forEach(function(x){
+    const st = testStatus(x, m.id), cls = st === 'present' ? 'pay' : '';
+    const sc = x.score[m.id] != null ? ' · '+x.score[m.id]+(x.max != null ? '/'+x.max : '') : '';
+    h += '<div class="d-flex flex-wrap align-items-center gap-2 py-1 small"><span class="fw-semibold">'+esc(x.name)+'</span><span class="text-secondary">'+esc(formatDateAr(x.date))+'</span>';
+    h += '<span class="badge rounded-pill border fw-normal att-chip '+cls+'"'+(st==='absent' ? ' style="border-color:var(--unpaid);color:var(--unpaid);background:var(--unpaid-bg)"' : '')+'>'+t(st==='present' ? 'testStatusPresent' : st==='absent' ? 'testStatusAbsent' : 'testStatusUpcoming')+esc(sc)+'</span></div>';
+  });
+  return h + '</div>';
 }
 
 // ---- Student tools: exempt list + move group (own screens, searchable, paged: fine with thousands of students) ----
@@ -1527,14 +1717,14 @@ function renderAuth(){
   html += '<button class="btn btn-sm rounded-pill btn-outline-dark '+(state.authMode==='create'?'active':'')+'" onclick="state.authMode=\'create\'; state.authError=\'\'; render();">'+t('newCodeTab')+'</button>';
   html += '<button class="btn btn-sm rounded-pill btn-outline-dark '+(state.authMode==='join'?'active':'')+'" onclick="state.authMode=\'join\'; state.authError=\'\'; render();">'+t('joinCodeTab')+'</button>';
   html += '</div>';
-  if(state.authMode==='create' || state.authMode==='join') html += googleButtonHtml();
+  if(state.authMode==='create' || state.authMode==='join') html += facebookButtonHtml();
   if(state.authMode==='admin'){
     html += '<div class="mb-3"><label class="form-label small text-secondary">'+t('adminSecretLabel')+'</label><input id="adminSecretInput" class="form-control form-control-sm" type="password" dir="ltr" onkeydown="if(event.key===\'Enter\') adminLogin(this.value)"></div>';
     html += '<button class="btn btn-dark w-100 mt-1" onclick="adminLogin(document.getElementById(\'adminSecretInput\').value)">'+t('adminLoginBtn')+'</button>';
-  } else if(state.authMode==='gphone'){
-    html += '<h3 class="h6 fw-semibold">'+t('googlePhoneTitle')+'</h3><p class="small text-secondary">'+t('googlePhoneHint')+'</p>';
-    html += '<div class="mb-3"><input id="gPhoneInput" class="form-control form-control-sm" type="tel" dir="ltr" inputmode="tel" autocomplete="tel" placeholder="01xxxxxxxxx" onkeydown="if(event.key===\'Enter\') googlePhoneSubmit()"></div>';
-    html += '<button class="btn btn-dark w-100" onclick="googlePhoneSubmit()">'+t('googleContinue')+'</button>';
+  } else if(state.authMode==='fbphone'){
+    html += '<h3 class="h6 fw-semibold">'+t('facebookPhoneTitle')+'</h3><p class="small text-secondary">'+t('facebookPhoneHint')+'</p>';
+    html += '<div class="mb-3"><input id="fbPhoneInput" class="form-control form-control-sm" type="tel" dir="ltr" inputmode="tel" autocomplete="tel" placeholder="01xxxxxxxxx" onkeydown="if(event.key===\'Enter\') facebookPhoneSubmit()"></div>';
+    html += '<button class="btn btn-dark w-100" onclick="facebookPhoneSubmit()">'+t('facebookContinue')+'</button>';
   } else if(state.authMode==='forgot'){
     html += '<h3 class="h6 fw-semibold">'+t('forgotTitle')+'</h3><p class="small text-secondary">'+t('forgotHint')+'</p>';
     html += '<div class="mb-3"><input id="forgotInput" class="form-control form-control-sm" dir="ltr" placeholder="'+t('forgotPh')+'" value="'+esc(state.resetIdentifier)+'" onkeydown="if(event.key===\'Enter\') forgotStart(this.value)"></div>';
@@ -1716,10 +1906,11 @@ function renderMain(){
   const tabs = [
     {id:'attendance', label:t('tabAttendance'), count: presentInGroup+'/'+filteredSorted.length},
     {id:'paid', label:t('tabPaid'), count: paidList.length},
-    {id:'unpaid', label:t('tabUnpaid'), count: unpaidList.length}
+    {id:'unpaid', label:t('tabUnpaid'), count: unpaidList.length},
+    {id:'tests', label:t('tabTests'), count: state.tests.length}
   ];
   tabs.forEach(function(tb){
-    html += '<button class="nav-link d-flex flex-column align-items-center att-tab '+(state.tab===tb.id?'active':'')+'" onclick="state.tab=\''+tb.id+'\'; render();">';
+    html += '<button class="nav-link d-flex flex-column align-items-center att-tab '+(state.tab===tb.id && tb.id!=='tests'?'active':'')+'" onclick="'+(tb.id==='tests' ? 'openTests()' : 'state.tab=\''+tb.id+'\'; render();')+'">';
     html += '<span class="n">'+tb.count+'</span><span>'+tb.label+'</span></button>';
   });
   html += '</div>';
@@ -1857,6 +2048,8 @@ function renderDetail(){
   html += missed.length===0 ? '<span class="small text-secondary">'+t('noAbsences')+'</span>' :
     '<div class="d-flex flex-wrap gap-1 mt-1 att-chips">'+missed.map(function(d){return '<span class="badge border fw-normal att-chip" style="border-color:var(--unpaid);color:var(--unpaid);background:var(--unpaid-bg)">'+formatDateAr(d)+'</span>';}).join('')+'</div>';
   html += '</div>';
+
+  html += memberTestsHtml(m);
 
   html += '<div class="mb-3 pb-3 border-bottom"><h3 class="h6 fw-semibold">'+t('collectionSection')+'</h3>';
   if(!exempt && cycle >= 1){
@@ -2120,6 +2313,8 @@ function render(){
   if(isExpired()){ app.innerHTML = renderPaywall(); return; }
   if(state.screen==='settings'){ app.innerHTML = renderSettings(); return; }
   if(state.screen==='exempt' || state.screen==='bulkmove'){ app.innerHTML = renderTool(); return; }
+  if(state.screen==='tests'){ app.innerHTML = renderTests(); return; }
+  if(state.screen==='test'){ app.innerHTML = renderTest(); return; }
   if(state.screen==='detail'){ app.innerHTML = renderDetail(); return; }
   app.innerHTML = renderMain();
 }
@@ -2141,7 +2336,7 @@ try {
 try{ const _adm = sessionStorage.getItem('adm'); if(_adm) adminLogin(_adm); }catch(e){}
 initLoad().then(function(){
   if(!OAUTH_RETURN) return;
-  if(OAUTH_RETURN.error || !OAUTH_RETURN.token){ state.authScreen = 'start'; state.authError = t('googleFail'); render(); return; }
+  if(OAUTH_RETURN.error || !OAUTH_RETURN.token){ state.authScreen = 'start'; state.authError = t('facebookFail'); render(); return; }
   state.gToken = OAUTH_RETURN.token;
-  googleStep('');
+  facebookStep('');
 });

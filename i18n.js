@@ -1,4 +1,4 @@
-const I18N_VERSION = 'v27';
+const I18N_VERSION = 'v29';
 function arStudents(n){ return n==0 ? 'لا أحد' : n==1 ? 'طالب واحد' : n==2 ? 'طالبان' : n<=10 ? n+' طلاب' : n+' طالبًا'; }
 // Translations and calendar names (Arabic / English)
 const DAY_NAMES = {
@@ -168,8 +168,14 @@ const T = {
     resetSent: 'إذا كان الحساب موجودًا فقد أرسلنا كودًا من 6 أرقام إلى بريده الإلكتروني (صالح 10 دقائق). اكتبه هنا مع كلمة المرور الجديدة.',
     resetCodeLabel: 'الكود المكوّن من 6 أرقام', newPasswordLabel: 'كلمة المرور الجديدة', currentPasswordLabel: 'كلمة المرور الحالية', resetBtn: 'تغيير كلمة المرور',
     adminUnverified: 'غير مؤكد', adminVerifyBtn: 'تأكيد يدويًا', stUnverified: 'غير مؤكدة',
-    googleBtn: 'المتابعة باستخدام Google', googleOr: '— أو —', googlePhoneTitle: 'خطوة أخيرة',
-    googlePhoneHint: 'اكتب رقم موبايلك لإكمال إنشاء حسابك. نستخدمه للتواصل معك فقط.', googleFail: 'تعذّر الدخول بحساب Google. حاول مرة أخرى.', googleContinue: 'متابعة'
+    facebookBtn: 'المتابعة باستخدام Facebook', facebookOr: '— أو —', facebookPhoneTitle: 'خطوة أخيرة',
+    facebookPhoneHint: 'اكتب رقم موبايلك لإكمال إنشاء حسابك. نستخدمه للتواصل معك فقط.', facebookFail: 'تعذّر الدخول بحساب Facebook. حاول مرة أخرى.', facebookContinue: 'متابعة',
+    tabTests: 'الاختبارات', testsTitle: 'الاختبارات', newTestBtn: '+ اختبار جديد', testName: 'اسم الاختبار', testDefaultName: 'اختبار', testDate: 'تاريخ الاختبار',
+    testMax: 'الدرجة النهائية (اختياري)', testGradesTitle: 'الصفوف المشاركة', testCreateBtn: 'إنشاء الاختبار', testNone: 'لا شيء',
+    testNeedDate: 'اختر تاريخ الاختبار.', testNeedGrade: 'اختر صفًا واحدًا على الأقل.', testNoneYet: 'لا توجد اختبارات بعد. اضغط «اختبار جديد».',
+    testOpen: 'فتح', testPresentOf: (a, b) => 'حضر '+a+' من '+b, testDelete: 'حذف الاختبار', testDeleteConfirm: 'حذف هذا الاختبار وكل حضور ودرجات الطلاب فيه؟',
+    testMarkAll: 'تحديد الكل حاضر', testClear: 'مسح الحضور', testScorePh: 'الدرجة', testSection: 'الاختبارات',
+    testStatusPresent: 'حضر', testStatusAbsent: 'غاب', testStatusUpcoming: 'قادم', testNoneForStudent: 'لا توجد اختبارات لهذا الطالب.', cancel: 'إلغاء'
   },
   en: {
     appTitle: 'Register', add: '+ Add', settings: 'Settings', back: '&#8592; Back',
@@ -328,7 +334,13 @@ const T = {
     resetSent: 'If the account exists, we emailed a 6-digit code to its address (valid 10 minutes). Enter it here with your new password.',
     resetCodeLabel: '6-digit code', newPasswordLabel: 'New password', currentPasswordLabel: 'Current password', resetBtn: 'Change password',
     adminUnverified: 'Not confirmed', adminVerifyBtn: 'Confirm by hand', stUnverified: 'Unconfirmed',
-    googleBtn: 'Continue with Google', googleOr: '— or —', googlePhoneTitle: 'One last step',
-    googlePhoneHint: 'Enter your mobile number to finish creating your account. We only use it to contact you.', googleFail: 'Could not sign in with Google. Please try again.', googleContinue: 'Continue'
+    facebookBtn: 'Continue with Facebook', facebookOr: '— or —', facebookPhoneTitle: 'One last step',
+    facebookPhoneHint: 'Enter your mobile number to finish creating your account. We only use it to contact you.', facebookFail: 'Could not sign in with Facebook. Please try again.', facebookContinue: 'Continue',
+    tabTests: 'Tests', testsTitle: 'Tests', newTestBtn: '+ New test', testName: 'Test name', testDefaultName: 'Test', testDate: 'Test date',
+    testMax: 'Full mark (optional)', testGradesTitle: 'Grades taking part', testCreateBtn: 'Create test', testNone: 'None',
+    testNeedDate: 'Choose the test date.', testNeedGrade: 'Choose at least one grade.', testNoneYet: 'No tests yet. Press "New test".',
+    testOpen: 'Open', testPresentOf: (a, b) => 'Present '+a+' of '+b, testDelete: 'Delete test', testDeleteConfirm: 'Delete this test and all students\' attendance and marks in it?',
+    testMarkAll: 'Mark all present', testClear: 'Clear attendance', testScorePh: 'Mark', testSection: 'Tests',
+    testStatusPresent: 'Present', testStatusAbsent: 'Absent', testStatusUpcoming: 'Upcoming', testNoneForStudent: 'No tests for this student.', cancel: 'Cancel'
   }
 };
