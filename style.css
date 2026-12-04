@@ -253,6 +253,55 @@ details > summary { cursor: pointer; font-weight: 600; }
 .att-trow .nm { font-weight: 600; }
 .att-score { width: 5rem; text-align: center; padding-inline: .3rem; }
 
+/* ---------- motion ---------- */
+@keyframes attIn { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+@keyframes attPop { 0% { transform: scale(1); } 45% { transform: scale(1.3); } 100% { transform: scale(1); } }
+@keyframes attSpin { to { transform: rotate(360deg); } }
+#app.att-enter > :not(.att-setgrid):not(.list-group) { animation: attIn .32s cubic-bezier(.2,.7,.3,1) both; }
+#app.att-enter > :nth-child(2) { animation-delay: .04s; }
+#app.att-enter > :nth-child(3) { animation-delay: .08s; }
+#app.att-enter > :nth-child(4) { animation-delay: .12s; }
+#app.att-enter > :nth-child(5) { animation-delay: .16s; }
+#app.att-enter .att-setgrid > .att-set,
+#app.att-enter .list-group-flush > .att-row,
+#app.att-enter .att-trow,
+#app.att-enter .att-toolrow { animation: attIn .34s cubic-bezier(.2,.7,.3,1) both; }
+#app.att-enter .att-setgrid > .att-set:nth-child(2) { animation-delay: 0.03s; }
+#app.att-enter .att-setgrid > .att-set:nth-child(3) { animation-delay: 0.06s; }
+#app.att-enter .att-setgrid > .att-set:nth-child(4) { animation-delay: 0.09s; }
+#app.att-enter .att-setgrid > .att-set:nth-child(5) { animation-delay: 0.12s; }
+#app.att-enter .att-setgrid > .att-set:nth-child(6) { animation-delay: 0.15s; }
+#app.att-enter .att-setgrid > .att-set:nth-child(7) { animation-delay: 0.18s; }
+#app.att-enter .att-setgrid > .att-set:nth-child(8) { animation-delay: 0.21s; }
+#app.att-enter .att-setgrid > .att-set:nth-child(9) { animation-delay: 0.24s; }
+#app.att-enter .att-setgrid > .att-set:nth-child(10) { animation-delay: 0.27s; }
+#app.att-enter .list-group-flush > .att-row:nth-child(2) { animation-delay: 0.03s; }
+#app.att-enter .list-group-flush > .att-row:nth-child(3) { animation-delay: 0.06s; }
+#app.att-enter .list-group-flush > .att-row:nth-child(4) { animation-delay: 0.09s; }
+#app.att-enter .list-group-flush > .att-row:nth-child(5) { animation-delay: 0.12s; }
+#app.att-enter .list-group-flush > .att-row:nth-child(6) { animation-delay: 0.15s; }
+#app.att-enter .list-group-flush > .att-row:nth-child(7) { animation-delay: 0.18s; }
+#app.att-enter .list-group-flush > .att-row:nth-child(8) { animation-delay: 0.21s; }
+#app.att-enter .list-group-flush > .att-row:nth-child(9) { animation-delay: 0.24s; }
+#app.att-enter .list-group-flush > .att-row:nth-child(10) { animation-delay: 0.27s; }
+#app.att-enter .att-trow:nth-child(2) { animation-delay: 0.03s; }
+#app.att-enter .att-trow:nth-child(3) { animation-delay: 0.06s; }
+#app.att-enter .att-trow:nth-child(4) { animation-delay: 0.09s; }
+#app.att-enter .att-trow:nth-child(5) { animation-delay: 0.12s; }
+#app.att-enter .att-trow:nth-child(6) { animation-delay: 0.15s; }
+#app.att-enter .att-trow:nth-child(7) { animation-delay: 0.18s; }
+#app.att-enter .att-trow:nth-child(8) { animation-delay: 0.21s; }
+#app.att-enter .att-trow:nth-child(9) { animation-delay: 0.24s; }
+#app.att-enter .att-trow:nth-child(10) { animation-delay: 0.27s; }
+.att-pop { animation: attPop .35s ease; }
+.att-check:active { transform: scale(.86); }
+.att-loading { display: flex; align-items: center; justify-content: center; gap: .6rem; padding: 3rem 0; color: var(--ink-soft); font-size: .9rem; }
+.att-spin { width: 1.3rem; height: 1.3rem; border: 3px solid var(--line); border-top-color: var(--ink); border-radius: 50%; animation: attSpin .8s linear infinite; }
+@media (prefers-reduced-motion: reduce) {
+  #app.att-enter *, .att-pop { animation: none !important; }
+  .att-spin { animation-duration: 2s; }
+}
+
 /* ---------- print (PDF export) ---------- */
 #printReport { display: none; }
 #printReport table { border-collapse: collapse; width: 100%; margin-bottom: 1.5rem; font-size: .85rem; }

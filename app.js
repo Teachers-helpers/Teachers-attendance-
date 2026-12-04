@@ -115,7 +115,7 @@ async function fetchByCode(code){
   return (rows && rows[0] && rows[0].payload) || null;
 }
 async function pushByCode(code, payload){ await rpc('push_data', {p_id: code, p_payload: payload}); }
-const APP_VERSION = 'v29';
+const APP_VERSION = 'v30';
 // clears the saved copy of the app on this device and reloads, so the newest files are used
 async function forceUpdate(){
   try { const regs = await navigator.serviceWorker.getRegistrations(); for(const r of regs) await r.unregister(); } catch(e){}
@@ -774,6 +774,7 @@ function isExempt(id){
 function toggleAttendance(id){
   const day = state.attendance[state.selectedDate] || [];
   state.attendance[state.selectedDate] = day.includes(id) ? day.filter(function(x){return x!==id;}) : [...day, id];
+  if(!day.includes(id)) state.popSel = '[onclick*="toggleAttendance(\''+id+'\')"]';
   persistAll(); render();
 }
 function attendanceCount(id){
@@ -1096,8 +1097,10 @@ function testSearch(v){ state.testView.query = v; state.testView.page = 0; refre
 function testPage(d){ state.testView.page += d; refreshTestList(); }
 function testToggle(tid, mid){
   const x = getTest(tid); if(!x) return;
+  const nowOn = !x.present[mid];
   if(x.present[mid]) delete x.present[mid]; else x.present[mid] = true;
   persistTests(); refreshTestList();
+  if(nowOn) popEl('[onclick*="testToggle(\''+tid+'\',\''+mid+'\')"]');
 }
 function testScore(tid, mid, v){
   const x = getTest(tid); if(!x) return;
@@ -2304,9 +2307,33 @@ function renderSettings(){
   return settingsView(html);
 }
 
-function render(){
+// ---- Motion: a screen slides in when you move to another screen/tab (not on every small change), check buttons pop ----
+let _screenKey = null, _enterTimer = null;
+function screenKey(){
+  return [state.ready ? 1 : 0, state.screen, state.tab, state.settingsTab, state.authMode, state.authScreen ? 1 : 0, state.adminSecret ? 1 : 0,
+          isUnverified() ? 1 : 0, isExpired() ? 1 : 0, state.testId, state.selectedMemberId, state.testCreating ? 1 : 0].join('|');
+}
+function popEl(sel){
+  try {
+    const el = document.querySelector(sel);
+    if(el){ el.classList.remove('att-pop'); void el.offsetWidth; el.classList.add('att-pop'); setTimeout(function(){ el.classList.remove('att-pop'); }, 450); }
+  } catch(e){}
+}
+function afterRender(){
+  try {
+    const app = document.getElementById('app'), key = screenKey();
+    if(key !== _screenKey){
+      _screenKey = key;
+      app.classList.remove('att-enter'); void app.offsetWidth; app.classList.add('att-enter');
+      clearTimeout(_enterTimer); _enterTimer = setTimeout(function(){ app.classList.remove('att-enter'); }, 1000);
+    }
+    if(state.popSel){ const sel = state.popSel; state.popSel = null; popEl(sel); }
+  } catch(e){}
+}
+function render(){ renderInner(); afterRender(); }
+function renderInner(){
   const app = document.getElementById('app');
-  if(!state.ready){ app.innerHTML = '<div class="text-center text-secondary small py-4">'+t('loading')+'</div>'; return; }
+  if(!state.ready){ app.innerHTML = '<div class="att-loading"><span class="att-spin"></span><span>'+t('loading')+'</span></div>'; return; }
   if(state.adminSecret){ app.innerHTML = renderAdmin(); return; }
   if(state.authScreen){ app.innerHTML = renderAuth(); return; }
   if(isUnverified()){ app.innerHTML = renderVerify(); return; }
